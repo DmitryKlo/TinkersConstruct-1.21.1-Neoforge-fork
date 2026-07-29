@@ -43,7 +43,9 @@ public final class SmelteryBlockEntityCapabilities {
 
     event.registerBlockEntity(fluidHandler, TinkerSmeltery.channel.get(), ChannelBlockEntity::getFluidHandler);
     event.registerBlockEntity(fluidHandler, TinkerSmeltery.basin.get(), (be, side) -> be.getTank());
+    event.registerBlockEntity(itemHandler, TinkerSmeltery.basin.get(), (be, side) -> be.getItemHandler());
     event.registerBlockEntity(fluidHandler, TinkerSmeltery.table.get(), (be, side) -> be.getTank());
+    event.registerBlockEntity(itemHandler, TinkerSmeltery.table.get(), (be, side) -> be.getItemHandler());
     event.registerBlockEntity(fluidHandler, TinkerSmeltery.castingTank.get(), (be, side) -> be.getTank());
 
     event.registerBlockEntity(itemHandler, TinkerSmeltery.proxyTank.get(), (be, side) -> be.getItemTank());

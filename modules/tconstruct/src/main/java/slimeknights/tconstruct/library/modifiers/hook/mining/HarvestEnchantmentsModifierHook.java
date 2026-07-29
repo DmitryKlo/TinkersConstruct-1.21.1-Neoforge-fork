@@ -1,6 +1,7 @@
 package slimeknights.tconstruct.library.modifiers.hook.mining;
 
-import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -17,8 +18,6 @@ import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Modifier hook implementing bonus enchantments from a tool, applied directly before block break.
@@ -37,11 +36,19 @@ public interface HarvestEnchantmentsModifierHook {
    * @param context    Harvest context
    * @param equipment  Context for other equipment on the player
    * @param slot       Slot being checked for harvest enchantments
-   * @param map        A mutable map to add enchantments from this modifier. May contain negatives.
-   * @see EnchantmentModifierHook#addEnchantment(Map, Enchantment, int)
+   * @param enchantments Mutable enchantments to update
+   * @param lookup       Dynamic enchantment registry
    * @see EnchantmentModifierHook.SingleHarvestEnchantment
    */
-  void updateHarvestEnchantments(IToolStackView tool, ModifierEntry modifier, ToolHarvestContext context, EquipmentContext equipment, EquipmentSlot slot, Map<Enchantment,Integer> map);
+  void updateHarvestEnchantments(
+    IToolStackView tool,
+    ModifierEntry modifier,
+    ToolHarvestContext context,
+    EquipmentContext equipment,
+    EquipmentSlot slot,
+    ItemEnchantments.Mutable enchantments,
+    HolderLookup.RegistryLookup<Enchantment> lookup
+  );
 
 
   /* Helpers */
@@ -65,8 +72,8 @@ public interface HarvestEnchantmentsModifierHook {
       EquipmentContext equipmentContext = EquipmentContext.withTool(context.getLiving(), tool, EquipmentSlot.MAINHAND);
       // lazily parse the enchantment map, wait until someone has a hook
       ItemEnchantments originalEnchants = null;
-      Map<Enchantment,Integer> enchantments = null;
-      Map<Enchantment,Holder<Enchantment>> holders = null;
+      ItemEnchantments.Mutable enchantments = null;
+      HolderLookup.RegistryLookup<Enchantment> lookup = context.getWorld().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
       // run on all slots except main hand, to prevent double applying luck
       // TODO 1.21: take advantage of the enchantment slot filter to avoid that instead; not like armor can be in the main hand when this runs
       for (EquipmentSlot slot : APPLICABLE_SLOTS) {
@@ -81,31 +88,16 @@ public interface HarvestEnchantmentsModifierHook {
               // if we have not yet parsed the enchantments, time to do so
               if (enchantments == null) {
                 originalEnchants = stack.getEnchantments();
-                enchantments = new HashMap<>(originalEnchants.entrySet().size());
-                holders = new HashMap<>(originalEnchants.entrySet().size());
-                for (var enchantmentEntry : originalEnchants.entrySet()) {
-                  Enchantment enchantment = enchantmentEntry.getKey().value();
-                  enchantments.put(enchantment, enchantmentEntry.getIntValue());
-                  holders.put(enchantment, enchantmentEntry.getKey());
-                }
+                enchantments = new ItemEnchantments.Mutable(originalEnchants);
               }
-              hook.updateHarvestEnchantments(armor, entry, context, equipmentContext, slot, enchantments);
+              hook.updateHarvestEnchantments(armor, entry, context, equipmentContext, slot, enchantments, lookup);
             }
           }
         }
       }
       // if the enchantments is null, no hooks ran so the enchantments are unchanged
       if (enchantments != null) {
-        // we allow 0 values for enchantments in the hook
-        enchantments.values().removeIf(EnchantmentModifierHook.VALUE_REMOVER);
-        ItemEnchantments.Mutable mutable = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
-        for (Map.Entry<Enchantment,Integer> entry : enchantments.entrySet()) {
-          Holder<Enchantment> holder = holders.get(entry.getKey());
-          if (holder != null) {
-            mutable.set(holder, entry.getValue());
-          }
-        }
-        EnchantmentHelper.setEnchantments(stack, mutable.toImmutable());
+        EnchantmentHelper.setEnchantments(stack, enchantments.toImmutable());
         return originalEnchants;
       }
     }
@@ -125,9 +117,17 @@ public interface HarvestEnchantmentsModifierHook {
   /** Merger that runs all submodules */
   record AllMerger(Collection<HarvestEnchantmentsModifierHook> modules) implements HarvestEnchantmentsModifierHook {
     @Override
-    public void updateHarvestEnchantments(IToolStackView tool, ModifierEntry modifier, ToolHarvestContext context, EquipmentContext equipment, EquipmentSlot slot, Map<Enchantment,Integer> map) {
+    public void updateHarvestEnchantments(
+      IToolStackView tool,
+      ModifierEntry modifier,
+      ToolHarvestContext context,
+      EquipmentContext equipment,
+      EquipmentSlot slot,
+      ItemEnchantments.Mutable enchantments,
+      HolderLookup.RegistryLookup<Enchantment> lookup
+    ) {
       for (HarvestEnchantmentsModifierHook module : modules) {
-        module.updateHarvestEnchantments(tool, modifier, context, equipment, slot, map);
+        module.updateHarvestEnchantments(tool, modifier, context, equipment, slot, enchantments, lookup);
       }
     }
   }

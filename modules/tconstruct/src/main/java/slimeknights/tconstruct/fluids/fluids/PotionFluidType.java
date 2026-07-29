@@ -45,6 +45,7 @@ public class PotionFluidType extends FluidType {
     return itemStack;
   }
 
+  @SuppressWarnings("removal")
   @Override
   public void initializeClient(Consumer<IClientFluidTypeExtensions> consumer) {
     consumer.accept(new ClientTextureFluidType(this) {

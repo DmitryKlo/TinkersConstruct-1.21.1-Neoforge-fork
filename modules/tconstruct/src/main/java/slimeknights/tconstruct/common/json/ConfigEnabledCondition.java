@@ -4,7 +4,9 @@ import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSyntaxException;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import net.minecraft.resources.ResourceLocation;
@@ -32,8 +34,20 @@ public class ConfigEnabledCondition implements ICondition, LootItemCondition {
   /* Map of config names to condition cache */
   private static final Map<String,ConfigEnabledCondition> PROPS = new HashMap<>();
 
+  public static final MapCodec<ConfigEnabledCondition> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+    Codec.STRING.fieldOf("prop").forGetter(config -> config.configName)
+  ).apply(instance, ConfigEnabledCondition::fromProperty));
+
   private final String configName;
   private final BooleanSupplier supplier;
+
+  private static ConfigEnabledCondition fromProperty(String prop) {
+    ConfigEnabledCondition condition = PROPS.get(prop.toLowerCase(Locale.ROOT));
+    if (condition == null) {
+      throw new JsonSyntaxException("Invalid property name '" + prop + "'");
+    }
+    return condition;
+  }
 
   public ResourceLocation getID() {
     return ID;
@@ -41,7 +55,7 @@ public class ConfigEnabledCondition implements ICondition, LootItemCondition {
 
   @Override
   public MapCodec<? extends ICondition> codec() {
-    return MapCodec.unit(this);
+    return CODEC;
   }
 
   @Override

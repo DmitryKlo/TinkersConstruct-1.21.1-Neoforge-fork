@@ -15,7 +15,8 @@ import slimeknights.mantle.util.JsonHelper;
 
 /** Loot condition that only runs if all required values in the given loot context set are present. Good heuristic for using that set. */
 public record HasLootContextSetCondition(LootContextParamSet set) implements LootItemCondition {
-  public static final MapCodec<HasLootContextSetCondition> CODEC = MapCodec.unit(() -> new HasLootContextSetCondition(LootContextParamSets.EMPTY));
+  public static final MapCodec<HasLootContextSetCondition> CODEC = LootContextParamSets.CODEC.fieldOf("set")
+    .xmap(HasLootContextSetCondition::new, HasLootContextSetCondition::set);
   /** Creates a new builder instance */
   public static Builder builder(LootContextParamSet set) {
     return new Builder(set);

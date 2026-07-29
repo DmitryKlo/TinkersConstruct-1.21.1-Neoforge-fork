@@ -7,6 +7,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -15,6 +16,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Fireball;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -98,8 +100,10 @@ public class CustomFireball extends Fireball implements ProjectileWithPower {
     if (!this.level().isClientSide) {
       Entity target = hit.getEntity();
       Entity owner = this.getOwner();
-      if (target.hurt(CombatHelper.damageSource(TinkerEffects.needsEnderferenceOverride(target) ? enderferenceType : damageType, this, owner), getDamage()) && owner instanceof LivingEntity livingOwner) {
-        // TODO 1.21: restore post-hit enchantment hooks for custom fireballs.
+      DamageSource source = CombatHelper.damageSource(
+        TinkerEffects.needsEnderferenceOverride(target) ? enderferenceType : damageType, this, owner);
+      if (target.hurt(source, getDamage()) && owner instanceof LivingEntity && this.level() instanceof ServerLevel serverLevel) {
+        EnchantmentHelper.doPostAttackEffects(serverLevel, target, source);
       }
     }
   }

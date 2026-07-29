@@ -1,11 +1,10 @@
 package slimeknights.tconstruct.library.modifiers.modules.build;
 
-import lombok.RequiredArgsConstructor;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
-import net.minecraft.resources.ResourceLocation;
+import slimeknights.mantle.data.loadable.primitive.EnumLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
-import slimeknights.mantle.util.StackDataHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
@@ -20,28 +19,17 @@ import slimeknights.tconstruct.library.tools.nbt.ToolDataNBT;
 
 import java.util.List;
 
-@RequiredArgsConstructor
-public final class RarityModule implements VolatileDataModifierHook, ModifierModule {
+/** Module for setting a tool's display rarity. */
+public record RarityModule(Rarity rarity) implements VolatileDataModifierHook, ModifierModule {
   public static final ResourceLocation RARITY = TConstruct.getResource("rarity");
   private static final List<ModuleHook<?>> DEFAULT_HOOKS = HookProvider.<RarityModule>defaultHooks(ModifierHooks.VOLATILE_DATA);
-  public static final RecordLoadable<RarityModule> LOADER = RecordLoadable.singleton(new RarityModule(Rarity.COMMON));
+  public static final RecordLoadable<RarityModule> LOADER = RecordLoadable.create(
+    new EnumLoadable<>(Rarity.class).requiredField("rarity", RarityModule::rarity),
+    RarityModule::new);
 
-  private final Rarity rarity;
-
-  public static void setRarity(ModDataNBT volatileData, Rarity rarity) {
-    volatileData.putInt(RARITY, rarity.ordinal());
-  }
-
-  public static Rarity getRarity(ItemStack stack) {
-    if (!StackDataHelper.hasTag(stack)) {
-      return Rarity.COMMON;
-    }
-    int ordinal = ModifierUtil.getVolatileInt(stack, RARITY);
-    Rarity[] values = Rarity.values();
-    if (ordinal >= 0 && ordinal < values.length) {
-      return values[ordinal];
-    }
-    return Rarity.COMMON;
+  @Override
+  public void addVolatileData(IToolContext context, ModifierEntry modifier, ToolDataNBT volatileData) {
+    setRarity(volatileData, rarity);
   }
 
   @Override
@@ -54,8 +42,15 @@ public final class RarityModule implements VolatileDataModifierHook, ModifierMod
     return DEFAULT_HOOKS;
   }
 
-  @Override
-  public void addVolatileData(IToolContext context, ModifierEntry modifier, ToolDataNBT volatileData) {
-    setRarity(volatileData, rarity);
+  public static Rarity getRarity(ItemStack stack) {
+    int ordinal = ModifierUtil.getVolatileInt(stack, RARITY);
+    Rarity[] values = Rarity.values();
+    return ordinal >= 0 && ordinal < values.length ? values[ordinal] : Rarity.COMMON;
+  }
+
+  public static void setRarity(ModDataNBT volatileData, Rarity rarity) {
+    if (rarity.ordinal() > volatileData.getInt(RARITY)) {
+      volatileData.putInt(RARITY, rarity.ordinal());
+    }
   }
 }

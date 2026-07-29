@@ -129,6 +129,7 @@ import slimeknights.tconstruct.library.tools.stat.ToolStats;
 import slimeknights.tconstruct.library.utils.BlockSideHitListener;
 import slimeknights.tconstruct.tables.TinkerTables;
 import slimeknights.tconstruct.tools.data.ModifierIds;
+import slimeknights.tconstruct.tools.data.ToolDefinitionDataProvider;
 import slimeknights.tconstruct.tools.data.material.MaterialIds;
 import slimeknights.tconstruct.tools.entity.CombatFishingHook;
 import slimeknights.tconstruct.tools.entity.ModifiableArrow;
@@ -380,7 +381,10 @@ public final class TinkerTools extends TinkerModule {
 
   @SubscribeEvent
   void gatherData(final GatherDataEvent event) {
-    // TODO 1.21: restore tools datagen providers after RecipeOutput/tag/model ports.
+    if (event.includeServer()) {
+      DataGenerator generator = event.getGenerator();
+      generator.addProvider(true, new ToolDefinitionDataProvider(generator.getPackOutput()));
+    }
   }
 
   /** Adds all relevant items to the creative tab */
@@ -470,4 +474,3 @@ public final class TinkerTools extends TinkerModule {
     }
   }
 }
-

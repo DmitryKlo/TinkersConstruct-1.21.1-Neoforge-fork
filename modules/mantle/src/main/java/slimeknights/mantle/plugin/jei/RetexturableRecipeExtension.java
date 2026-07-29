@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 /**
  * JEI crafting extension to properly show, animate, and focus {@link ShapedRetexturedRecipe} instances
  */
+@SuppressWarnings("removal")
 public class RetexturableRecipeExtension implements ICraftingCategoryExtension<ShapedRetexturedRecipe> {
 
   /** Checks if two ingredients match based on their display items */

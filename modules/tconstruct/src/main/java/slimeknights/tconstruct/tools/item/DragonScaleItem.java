@@ -1,6 +1,8 @@
 package slimeknights.tconstruct.tools.item;
 
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.item.ItemStack;
 import slimeknights.mantle.item.TooltipItem;
 
 /** Explosion immune tooltip item */
@@ -9,5 +11,8 @@ public class DragonScaleItem extends TooltipItem {
     super(properties);
   }
 
-  // TODO 1.21: restore explosion immunity using the data-component based item durability hooks.
+  @Override
+  public boolean canBeHurtBy(ItemStack stack, DamageSource source) {
+    return !source.is(DamageTypeTags.IS_EXPLOSION);
+  }
 }

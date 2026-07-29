@@ -12,6 +12,7 @@ public class InvertedFluidType extends FluidType {
     super(properties);
   }
 
+  @SuppressWarnings("removal")
   @Override
   public void initializeClient(Consumer<IClientFluidTypeExtensions> consumer) {
     consumer.accept(new ClientInvertedFluidType(this));

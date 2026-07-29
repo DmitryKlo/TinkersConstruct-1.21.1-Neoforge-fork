@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 
 @NoArgsConstructor
+@SuppressWarnings("removal")
 public class PatternIngredientRenderer implements IIngredientRenderer<Pattern> {
   public static final PatternIngredientRenderer INSTANCE = new PatternIngredientRenderer();
 

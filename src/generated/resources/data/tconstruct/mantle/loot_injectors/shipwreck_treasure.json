@@ -1,0 +1,27 @@
+{
+  "name": "minecraft:chests/shipwreck_treasure",
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "function": "tconstruct:add_tool_data"
+            },
+            {
+              "fluid": {
+                "amount": 1000,
+                "fluid": "minecraft:lava"
+              },
+              "function": "mantle:set_fluid"
+            }
+          ],
+          "name": "tconstruct:swasher",
+          "weight": 10
+        }
+      ],
+      "name": "main"
+    }
+  ]
+}

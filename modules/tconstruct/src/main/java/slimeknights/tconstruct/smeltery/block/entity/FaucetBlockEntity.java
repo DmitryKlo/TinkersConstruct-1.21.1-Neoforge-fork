@@ -178,7 +178,7 @@ public class FaucetBlockEntity extends MantleBlockEntity {
           if (filled <= MB_PER_TICK || output.fill(drained, FluidAction.SIMULATE) > 0) {
             if (execute) {
               this.drained = input.drain(filled, FluidAction.EXECUTE);
-              if (faucetState == FaucetState.OFF || !renderFluid.isFluidEqual(this.drained)) {
+              if (faucetState == FaucetState.OFF || !FluidStack.isSameFluidSameComponents(renderFluid, this.drained)) {
                 syncToClient(this.drained, true);
               }
               faucetState = FaucetState.POURING;
@@ -190,7 +190,7 @@ public class FaucetBlockEntity extends MantleBlockEntity {
       }
 
       if (lastRedstoneState) {
-        if (execute && (faucetState == FaucetState.OFF || !renderFluid.isFluidEqual(FluidStack.EMPTY))) {
+        if (execute && (faucetState == FaucetState.OFF || !FluidStack.isSameFluidSameComponents(renderFluid, FluidStack.EMPTY))) {
           syncToClient(FluidStack.EMPTY, true);
         }
         faucetState = FaucetState.POWERED;
@@ -215,7 +215,7 @@ public class FaucetBlockEntity extends MantleBlockEntity {
 
       int filled = output.fill(fillStack, IFluidHandler.FluidAction.SIMULATE);
       if (filled > 0) {
-        if (!renderFluid.isFluidEqual(drained)) {
+        if (!FluidStack.isSameFluidSameComponents(renderFluid, drained)) {
           syncToClient(drained, true);
         }
 
@@ -231,7 +231,7 @@ public class FaucetBlockEntity extends MantleBlockEntity {
   private void reset() {
     stopPouring = false;
     drained = FluidStack.EMPTY;
-    if (faucetState != FaucetState.OFF || !renderFluid.isFluidEqual(drained)) {
+    if (faucetState != FaucetState.OFF || !FluidStack.isSameFluidSameComponents(renderFluid, drained)) {
       faucetState = FaucetState.OFF;
       syncToClient(FluidStack.EMPTY, false);
     }

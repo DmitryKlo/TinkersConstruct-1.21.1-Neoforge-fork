@@ -1,6 +1,8 @@
 package slimeknights.tconstruct.common.data;
 
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.data.PackOutput;
 import slimeknights.mantle.data.recipes.FinishedRecipe;
@@ -14,6 +16,7 @@ import slimeknights.tconstruct.library.utils.ResourceId;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * Shared logic for each module's recipe provider
@@ -26,14 +29,37 @@ public abstract class BaseRecipeProvider extends RecipeProvider implements ICond
 
   @Override
   protected final void buildRecipes(RecipeOutput recipeOutput) {
-    buildRecipes((Consumer<FinishedRecipe>) new RecipeOutputConsumer(recipeOutput));
+    try {
+      buildRecipes((Consumer<FinishedRecipe>) new RecipeOutputConsumer(recipeOutput));
+    } finally {
+      FinishedRecipe.clearSerializationRegistries();
+    }
+  }
+
+  @Override
+  protected final void buildRecipes(RecipeOutput recipeOutput, HolderLookup.Provider registries) {
+    HolderLookup.Provider builtins = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+    HolderLookup.Provider serializationRegistries = HolderLookup.Provider.create(Stream.concat(
+      builtins.listRegistries().map(builtins::lookupOrThrow),
+      registries.listRegistries()
+        .filter(key -> builtins.lookup(key).isEmpty())
+        .map(registries::lookupOrThrow)));
+    FinishedRecipe.setSerializationRegistries(serializationRegistries);
+    try {
+      buildRecipes((Consumer<FinishedRecipe>) new RecipeOutputConsumer(recipeOutput));
+    } finally {
+      FinishedRecipe.clearSerializationRegistries();
+    }
   }
 
   protected abstract void buildRecipes(Consumer<FinishedRecipe> consumer);
 
   /** Casts the recipe consumer bridge back to a {@link RecipeOutput} for 1.21+ save overloads. */
   protected final RecipeOutputBridge asOutput(Consumer<FinishedRecipe> consumer) {
-    return (RecipeOutputBridge) consumer;
+    if (consumer instanceof RecipeOutputBridge bridge) {
+      return bridge;
+    }
+    return new RecipeOutputConsumer(FinishedRecipe.output(consumer));
   }
 
   /** Wraps typed TConstruct IDs in the given prefix and suffix. */

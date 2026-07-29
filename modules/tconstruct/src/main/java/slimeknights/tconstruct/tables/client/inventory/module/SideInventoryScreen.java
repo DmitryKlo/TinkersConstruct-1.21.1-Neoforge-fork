@@ -213,12 +213,21 @@ public class SideInventoryScreen<P extends MultiModuleScreen<?>, C extends Abstr
     this.firstSlotId = this.slider.getValue() * this.columns;
     this.lastSlotId = Math.min(this.slotCount, this.firstSlotId + getDisplayedRows() * this.columns);
 
-    for (Slot slot : this.menu.slots) {
+    /*
+     * Sub-container slots use local indices starting at zero. Passing those
+     * slots directly to the parent screen replaces root slots with the same
+     * index (notably the smeltery's two bucket slots). Resolve the wrapper in
+     * the root menu first, then position that wrapper.
+     */
+    for (Slot slot : this.parent.getMenu().slots) {
+      if (this.parent.getMenu().getSlotContainer(slot.index) != this.menu) {
+        continue;
+      }
       if (this.shouldDrawSlot(slot)) {
-        SlotPositionHelper.setSlotPosition(slot, getSlotX(slot), getSlotY(slot));
+        this.parent.positionSlot(slot, getSlotX(slot), getSlotY(slot));
       }
       else {
-        SlotPositionHelper.setSlotPosition(slot, 0, 0);
+        this.parent.positionSlot(slot, -10000, -10000);
       }
     }
   }

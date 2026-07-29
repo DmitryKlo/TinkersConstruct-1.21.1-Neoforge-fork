@@ -10,7 +10,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 
 import net.neoforged.fml.common.EventBusSubscriber;
 
-import net.neoforged.fml.common.EventBusSubscriber.Bus;
 
 import slimeknights.tconstruct.TConstruct;
 
@@ -18,7 +17,7 @@ import slimeknights.tconstruct.TConstruct;
 
 /** Forge bus fluid event handlers */
 
-@EventBusSubscriber(modid = TConstruct.MOD_ID, bus = Bus.GAME)
+@EventBusSubscriber(modid = TConstruct.MOD_ID)
 
 public class FluidForgeEvents {
 
@@ -37,4 +36,3 @@ public class FluidForgeEvents {
   }
 
 }
-

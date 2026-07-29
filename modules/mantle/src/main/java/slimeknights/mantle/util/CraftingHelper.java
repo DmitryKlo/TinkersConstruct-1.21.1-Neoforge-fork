@@ -88,8 +88,16 @@ public final class CraftingHelper {
   }
 
   public static JsonObject serialize(ICondition condition) {
-    JsonObject json = new JsonObject();
-    json.addProperty("type", condition.codec().toString());
+    ResourceLocation id = NeoForgeRegistries.CONDITION_SERIALIZERS.getKey(condition.codec());
+    if (id == null) {
+      throw new IllegalStateException("Missing NeoForge condition codec registration for " + condition.getClass().getName());
+    }
+    @SuppressWarnings("unchecked")
+    MapCodec<ICondition> codec = (MapCodec<ICondition>) (MapCodec<?>) condition.codec();
+    JsonObject json = codec.codec().encodeStart(JsonOps.INSTANCE, condition)
+      .getOrThrow(IllegalStateException::new)
+      .getAsJsonObject();
+    json.addProperty("type", id.toString());
     return json;
   }
 

@@ -105,20 +105,10 @@ public class ModelSpriteProvider extends GenericTextureGenerator {
     // TODO: we could just use LCM to generate an image that merges all
     int width = 1;
     int height = 1;
-    ResourceLocation metaLocation = null;
     for (int i = 0; i < sprites.size(); i++) {
       NativeImage sprite = sprites.get(i);
       width = lcm(width, sprite.getWidth());
       height = lcm(height, sprite.getHeight());
-      ResourceLocation location = inputs[i];
-      // TODO: metadata may be wrong if we have multiple sprites with different frame counts
-      if (spriteReader.metadataExists(location)) {
-        if (metaLocation == null) {
-          metaLocation = location;
-        } else {
-          throw new IllegalStateException("Multiple sprites have metadata, this will not work, found " + metaLocation + " and " + location);
-        }
-      }
     }
     // build the output sprite
     NativeImage generated = spriteReader.create(width, height);
@@ -139,14 +129,6 @@ public class ModelSpriteProvider extends GenericTextureGenerator {
       }
     }
     tasks.add(saveImage(cache, output, generated));
-    if (metaLocation != null) {
-      try {
-        tasks.add(saveMetadata(cache, output, spriteReader.readMetadata(metaLocation)));
-      } catch (IOException e) {
-        TConstruct.LOG.error("Failed to save sprite metadata", e);
-        tasks.add(CompletableFuture.failedFuture(e));
-      }
-    }
   }
 
   @Override

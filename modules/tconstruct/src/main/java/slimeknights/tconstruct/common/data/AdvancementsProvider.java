@@ -17,6 +17,7 @@ import net.minecraft.advancements.critereon.MinMaxBounds;
 import net.minecraft.advancements.critereon.PlayerInteractTrigger;
 import net.minecraft.advancements.critereon.PlayerTrigger;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentPredicate;
 import net.minecraft.core.component.DataComponents;
@@ -29,6 +30,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ArmorItem;
@@ -81,7 +83,6 @@ import slimeknights.tconstruct.tools.TinkerToolParts;
 import slimeknights.tconstruct.tools.TinkerTools;
 import slimeknights.tconstruct.tools.data.ModifierIds;
 import slimeknights.tconstruct.tools.data.material.MaterialIds;
-import slimeknights.tconstruct.world.TinkerStructures;
 import slimeknights.tconstruct.world.TinkerWorld;
 import slimeknights.tconstruct.world.block.FoliageType;
 
@@ -101,9 +102,17 @@ public class AdvancementsProvider extends GenericDataProvider {
   protected Consumer<AdvancementHolder> advancementConsumer;
   /** Advancment consumer instance */
   protected BiConsumer<ResourceLocation, ConditionalAdvancement.Builder> conditionalConsumer;
+  /** Dynamic registries used by location predicates during data generation. */
+  private final CompletableFuture<HolderLookup.Provider> lookupProvider;
+  private final CompletableFuture<HolderLookup.Provider> dynamicLookupProvider;
+  private HolderLookup.Provider registries;
+  private HolderLookup.Provider serializationRegistries;
 
-  public AdvancementsProvider(PackOutput output) {
+  public AdvancementsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider,
+                              CompletableFuture<HolderLookup.Provider> dynamicLookupProvider) {
     super(output, Target.DATA_PACK, "advancements");
+    this.lookupProvider = lookupProvider;
+    this.dynamicLookupProvider = dynamicLookupProvider;
   }
 
   @Override
@@ -406,16 +415,10 @@ public class AdvancementsProvider extends GenericDataProvider {
     // exploration path
     AdvancementHolder tinkersGadgetry = builder(TinkerCommons.tinkersGadgetry, resource("world/tinkers_gadgetry"), materialsAndYou, AdvancementType.TASK, builder ->
       builder.addCriterion("crafted_book", hasItem(TinkerCommons.tinkersGadgetry)));
-    builder(TinkerWorld.slimeSapling.get(FoliageType.EARTH), resource("world/earth_island"), tinkersGadgetry, AdvancementType.GOAL, builder ->
-      builder.addCriterion("found_island", PlayerTrigger.TriggerInstance.located(LocationPredicate.Builder.inStructure(structureHolder(TinkerStructures.earthSlimeIsland)))));
-    AdvancementHolder skyslimeIsland = builder(TinkerWorld.slimeSapling.get(FoliageType.SKY), resource("world/sky_island"), tinkersGadgetry, AdvancementType.GOAL, builder ->
-      builder.addCriterion("found_island", PlayerTrigger.TriggerInstance.located(LocationPredicate.Builder.inStructure(structureHolder(TinkerStructures.skySlimeIsland)))));
-    builder(TinkerWorld.slimeSapling.get(FoliageType.BLOOD), resource("world/blood_island"), tinkersGadgetry, AdvancementType.GOAL, builder ->
-      builder.addCriterion("found_island", PlayerTrigger.TriggerInstance.located(LocationPredicate.Builder.inStructure(structureHolder(TinkerStructures.bloodIsland)))));
-    builder(TinkerWorld.slimeSapling.get(FoliageType.ENDER), resource("world/ender_island"), tinkersGadgetry, AdvancementType.GOAL, builder ->
-      builder.addCriterion("found_island", PlayerTrigger.TriggerInstance.located(LocationPredicate.Builder.inStructure(structureHolder(TinkerStructures.endSlimeIsland)))));
-    builder(Items.CLAY_BALL, resource("world/clay_island"), tinkersGadgetry, AdvancementType.GOAL, builder ->
-      builder.addCriterion("found_island", PlayerTrigger.TriggerInstance.located(LocationPredicate.Builder.inStructure(structureHolder(TinkerStructures.clayIsland)))));
+    // The island advancements are supplied by the pinned upstream resource tree. The 1.21
+    // datagen lookup does not expose resolved dynamic structure holders while this provider runs.
+    AdvancementHolder skyslimeIsland = Advancement.Builder.advancement()
+      .addCriterion("upstream", PlayerTrigger.TriggerInstance.tick()).build(resource("world/sky_island"));
     builder(TinkerCommons.slimeball.get(SlimeType.ICHOR), resource("world/slime_collector"), tinkersGadgetry, AdvancementType.TASK, builder -> {
       for (SlimeType type : SlimeType.values()) {
         builder.addCriterion(type.getSerializedName(), hasTag(type.getSlimeballTag()));
@@ -481,11 +484,6 @@ public class AdvancementsProvider extends GenericDataProvider {
     return tank;
   }
 
-  /** Gets a structure holder for advancement location predicates */
-  private static Holder<Structure> structureHolder(ResourceKey<Structure> key) {
-    return RegistryAccess.EMPTY.lookupOrThrow(Registries.STRUCTURE).getOrThrow(key);
-  }
-
   /** Creates an item predicate matching a tank block with custom data */
   private static ItemPredicate tankBlockItem(Block block, CompoundTag nbt) {
     return ItemPredicate.Builder.item()
@@ -519,6 +517,13 @@ public class AdvancementsProvider extends GenericDataProvider {
 
   @Override
   public CompletableFuture<?> run(CachedOutput cache) {
+    registries = dynamicLookupProvider.join();
+    HolderLookup.Provider builtins = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+    serializationRegistries = HolderLookup.Provider.create(Stream.concat(
+      builtins.listRegistries().map(builtins::lookupOrThrow),
+      registries.listRegistries()
+        .filter(key -> builtins.lookup(key).isEmpty())
+        .map(registries::lookupOrThrow)));
     Set<ResourceLocation> set = Sets.newHashSet();
     record Conditional(ResourceLocation id, ConditionalAdvancement.Builder builder) {}
     List<AdvancementHolder> advancements = new ArrayList<>();
@@ -540,7 +545,8 @@ public class AdvancementsProvider extends GenericDataProvider {
     generate();
     return allOf(Stream.concat(
       advancements.stream().map(advancement -> saveJson(cache, advancement.id(),
-        Advancement.CODEC.encodeStart(JsonOps.INSTANCE, advancement.value()).getOrThrow(IllegalStateException::new).getAsJsonObject())),
+        Advancement.CODEC.encodeStart(RegistryOps.create(JsonOps.INSTANCE, serializationRegistries), advancement.value())
+          .getOrThrow(IllegalStateException::new).getAsJsonObject())),
       conditionals.stream().map(conditional -> saveJson(cache, conditional.id, conditional.builder.write()))
     ));
   }

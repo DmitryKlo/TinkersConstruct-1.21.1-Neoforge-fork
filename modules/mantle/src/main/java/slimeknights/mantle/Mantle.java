@@ -78,6 +78,7 @@ import slimeknights.mantle.recipe.helper.TagPreference;
 import slimeknights.mantle.recipe.ingredient.FluidContainerIngredient;
 import slimeknights.mantle.recipe.ingredient.PotionDisplayIngredient;
 import slimeknights.mantle.recipe.ingredient.PotionIngredient;
+import slimeknights.mantle.recipe.ingredient.compat.VanillaIngredientSerializer;
 import slimeknights.mantle.registration.RegistrationHelper;
 import slimeknights.mantle.registration.adapter.BlockEntityTypeRegistryAdapter;
 import slimeknights.mantle.util.OffhandCooldownTracker;
@@ -97,8 +98,8 @@ import java.util.concurrent.CompletableFuture;
 public class Mantle {
   public static final String modId = "mantle";
   public static final Logger logger = LogManager.getLogger("Mantle");
-  /** Namespace for common tags, used for easier migration to the future "c" standard */
-  public static final String COMMON = "forge";
+  /** Namespace for common tags on NeoForge 1.21+ */
+  public static final String COMMON = "c";
   private static final DeferredRegister<MapCodec<? extends ICondition>> CONDITION_CODECS = DeferredRegister.create(NeoForgeRegistries.Keys.CONDITION_CODECS, modId);
   public static final DeferredHolder<MapCodec<? extends ICondition>, MapCodec<TagEmptyCondition<?>>> TAG_EMPTY_CONDITION = CONDITION_CODECS.register("tag_empty", () -> TagEmptyCondition.CODEC);
   public static final DeferredHolder<MapCodec<? extends ICondition>, MapCodec<TagFilledCondition<?>>> TAG_FILLED_CONDITION = CONDITION_CODECS.register("tag_filled", () -> TagFilledCondition.CODEC);
@@ -144,6 +145,7 @@ public class Mantle {
   private void register(RegisterEvent event) {
     ResourceKey<?> key = event.getRegistryKey();
     if (key == Registries.RECIPE_SERIALIZER) {
+      CraftingHelper.register(getResource("vanilla_ingredient"), VanillaIngredientSerializer.INSTANCE);
       CraftingHelper.register(TagEmptyCondition.SERIALIZER);
       CraftingHelper.register(TagFilledCondition.SERIALIZER);
       CraftingHelper.register(TagCombinationCondition.SERIALIZER);

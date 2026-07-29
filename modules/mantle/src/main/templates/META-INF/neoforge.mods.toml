@@ -1,7 +1,7 @@
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="${mod_license}"
-issueTrackerURL="https://github.com/Rainy1127/Tinkers-Construct-1.21.1-Port-Unofficial/issues"
+issueTrackerURL="https://github.com/DmitryKlo/TinkersConstruct-1.21.1-Neoforge-fork/issues"
 logoFile="Mantle.png"
 
 [[mods]]
@@ -10,7 +10,7 @@ logoFile="Mantle.png"
     displayName="${mod_name}"
     authors="${mod_authors}"
     description='''${mod_description}'''
-    displayURL="https://github.com/Rainy1127/Tinkers-Construct-1.21.1-Port-Unofficial/"
+    displayURL="https://github.com/DmitryKlo/TinkersConstruct-1.21.1-Neoforge-fork"
 
 [[dependencies.${mod_id}]]
     modId="neoforge"

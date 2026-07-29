@@ -139,12 +139,12 @@ public class ModifiableItem extends TieredItem implements IModifiableDisplay {
 
   @Override
   public int getEnchantmentLevel(ItemStack stack, Holder<Enchantment> enchantment) {
-    return EnchantmentModifierHook.getEnchantmentLevel(stack, enchantment.value());
+    return EnchantmentModifierHook.getEnchantmentLevel(stack, enchantment);
   }
 
   @Override
   public ItemEnchantments getAllEnchantments(ItemStack stack, HolderLookup.RegistryLookup<Enchantment> lookup) {
-    return stack.getEnchantments();
+    return EnchantmentModifierHook.getAllEnchantments(stack, lookup);
   }
 
 
@@ -525,6 +525,7 @@ public class ModifiableItem extends TieredItem implements IModifiableDisplay {
     return toolForRendering;
   }
 
+  @SuppressWarnings("removal")
   @Override
   public void initializeClient(Consumer<IClientItemExtensions> consumer) {
     consumer.accept(ModifiableItemClientExtension.INSTANCE);

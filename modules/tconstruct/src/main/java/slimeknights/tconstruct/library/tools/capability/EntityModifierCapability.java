@@ -1,7 +1,6 @@
 package slimeknights.tconstruct.library.tools.capability;
 
 import lombok.Getter;
-import lombok.Setter;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -118,7 +117,7 @@ public class EntityModifierCapability {
   /** Capability data instance */
   private static class EntityModifiersImpl implements EntityModifiers {
     private final Entity entity;
-    @Getter @Setter
+    @Getter
     private ModifierNBT modifiers = ModifierNBT.EMPTY;
 
     private EntityModifiersImpl(Entity entity) {

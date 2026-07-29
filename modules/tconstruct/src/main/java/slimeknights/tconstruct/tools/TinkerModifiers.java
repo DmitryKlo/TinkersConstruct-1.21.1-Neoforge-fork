@@ -33,6 +33,8 @@ import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.TinkerEffect;
 import slimeknights.tconstruct.common.TinkerModule;
 import slimeknights.tconstruct.common.data.tags.ModifierTagProvider;
+import slimeknights.tconstruct.tools.data.EnchantmentToModifierProvider;
+import slimeknights.tconstruct.tools.data.ModifierProvider;
 import slimeknights.tconstruct.library.json.predicate.modifier.ModifierPredicate;
 import slimeknights.tconstruct.library.json.predicate.modifier.SingleModifierPredicate;
 import slimeknights.tconstruct.library.json.predicate.modifier.SlotTypeModifierPredicate;
@@ -889,10 +891,10 @@ public final class TinkerModifiers extends TinkerModule {
       ModifierModule.LOADER.register(getResource("material_variant_color"), MaterialVariantColorModule.LOADER);
       ModifierModule.LOADER.register(getResource("show_interaction_source"), ShowInteractionSourceModule.LOADER);
       // enchantment
-      ModifierModule.LOADER.register(getResource("constant_enchantment"), EnchantmentModule.LOADER);
-      ModifierModule.LOADER.register(getResource("main_hand_harvest_enchantment"), EnchantmentModule.LOADER);
-      ModifierModule.LOADER.register(getResource("armor_harvest_enchantment"), EnchantmentModule.LOADER);
-      ModifierModule.LOADER.register(getResource("enchantment_ignoring_protection"), EnchantmentModule.LOADER);
+      ModifierModule.LOADER.register(getResource("constant_enchantment"), EnchantmentModule.Constant.LOADER);
+      ModifierModule.LOADER.register(getResource("main_hand_harvest_enchantment"), EnchantmentModule.MainHandHarvest.LOADER);
+      ModifierModule.LOADER.register(getResource("armor_harvest_enchantment"), EnchantmentModule.ArmorHarvest.LOADER);
+      ModifierModule.LOADER.register(getResource("enchantment_ignoring_protection"), EnchantmentModule.Protection.LOADER);
       ModifierModule.LOADER.register(getResource("weapon_looting"), LootingModule.Weapon.LOADER);
       ModifierModule.LOADER.register(getResource("armor_looting"), LootingModule.Armor.LOADER);
       // mining
@@ -1094,7 +1096,13 @@ public final class TinkerModifiers extends TinkerModule {
 
   @SubscribeEvent
   void gatherData(final GatherDataEvent event) {
-    // TODO 1.21: restore modifier datagen providers after RecipeOutput/tag ports.
+    DataGenerator generator = event.getGenerator();
+    PackOutput output = generator.getPackOutput();
+    if (event.includeServer()) {
+      generator.addProvider(true, new ModifierProvider(output));
+      generator.addProvider(true, new ModifierTagProvider(output, event.getExistingFileHelper()));
+      generator.addProvider(true, new EnchantmentToModifierProvider(output));
+    }
   }
 
   /** Adds all relevant items to the creative tab, called by general */
@@ -1113,4 +1121,3 @@ public final class TinkerModifiers extends TinkerModule {
     // modifier crystal is handled by tool parts tab
   }
 }
-

@@ -21,6 +21,7 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+@SuppressWarnings("removal")
 public class ModifierIngredientHelper implements IIngredientHelper<ModifierEntry> {
   @Override
   public IIngredientType<ModifierEntry> getIngredientType() {

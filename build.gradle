@@ -93,7 +93,16 @@ neoForge {
             // gameDirectory = project.file('run-data')
 
             // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
-            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+            def dataModId = project.findProperty('dataModId') ?: 'tconstruct'
+            def dataScope = project.findProperty('dataScope')?.toString() ?: 'all'
+            programArguments.addAll '--mod', dataModId.toString()
+            programArguments.add(dataScope == 'client' ? '--client' : '--all')
+            programArguments.addAll '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+            programArguments.addAll '--existing', file('modules/tconstruct/src/upstream/resources/main').getAbsolutePath()
+            programArguments.addAll '--existing', file('modules/tconstruct/src/upstream/resources/generated').getAbsolutePath()
+            if (project.findProperty('dataRenderOnly') == 'true') {
+                systemProperty 'tconstruct.datagen.render_items_only', 'true'
+            }
         }
 
         // applies to all the run configs above
@@ -173,7 +182,7 @@ tasks.named('runClient').configure {
 
 tasks.register('installModJars', Sync) {
     group = 'build'
-    description = 'Collects the built mod jars and configured runtime mod jars into build/install/mods.'
+    description = 'Collects the built TConstruct and Mantle port jars into build/install/mods.'
 
     dependsOn project(':mantle').tasks.named('jar')
     dependsOn project(':tconstruct').tasks.named('jar')
@@ -181,8 +190,6 @@ tasks.register('installModJars', Sync) {
     into layout.buildDirectory.dir('install/mods')
     from(project(':mantle').tasks.named('jar').flatMap { it.archiveFile })
     from(project(':tconstruct').tasks.named('jar').flatMap { it.archiveFile })
-    from(configurations.localRuntime)
-    from(configurations.clientLocalRuntime)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
@@ -221,7 +228,7 @@ publishing {
     }
     repositories {
         maven {
-            url "file://${project.projectDir}/repo"
+            url = project.file("repo").toURI()
         }
     }
 }

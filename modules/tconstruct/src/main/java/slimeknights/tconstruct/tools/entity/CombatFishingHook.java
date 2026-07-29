@@ -8,6 +8,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -239,19 +240,19 @@ public class CombatFishingHook extends FishingHook implements ProjectileWithKnoc
         float oldHealth = targetLiving != null ? targetLiving.getHealth() : 0;
         if (target.hurt(source, damage)) {
           if (!this.level().isClientSide && owner instanceof LivingEntity ownerLiving) {
-            if (targetLiving != null) {
-              // TODO 1.21: restore post-hurt enchantment hooks with ServerLevel damage context.
+            ItemStack stack = ownerLiving.getMainHandItem();
+            if (!stack.canPerformAction(ItemAbilities.FISHING_ROD_CAST)) {
+              stack = ownerLiving.getOffhandItem();
+            }
+            if (targetLiving != null && this.level() instanceof ServerLevel serverLevel) {
+              ItemStack enchantmentSource = stack.canPerformAction(ItemAbilities.FISHING_ROD_CAST) ? stack : null;
+              EnchantmentHelper.doPostAttackEffectsWithItemSource(serverLevel, targetLiving, source, enchantmentSource);
             }
 
             // run modifier hook
             modifierHook: {
-              // find out which stack was used
-              ItemStack stack = ownerLiving.getMainHandItem();
               if (!stack.canPerformAction(ItemAbilities.FISHING_ROD_CAST)) {
-                stack = ownerLiving.getOffhandItem();
-                if (!stack.canPerformAction(ItemAbilities.FISHING_ROD_CAST)) {
-                  break modifierHook;
-                }
+                break modifierHook;
               }
               // if it's a modifiable item, run the hook
               if (stack.is(TinkerTags.Items.MODIFIABLE)) {

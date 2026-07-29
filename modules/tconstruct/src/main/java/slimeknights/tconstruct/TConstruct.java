@@ -26,6 +26,7 @@ import net.neoforged.fml.config.ModConfig.Type;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -34,8 +35,15 @@ import slimeknights.tconstruct.common.TinkerModule;
 import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.common.config.Config;
 import slimeknights.tconstruct.common.data.AdvancementsProvider;
+import slimeknights.tconstruct.shared.data.CommonRecipeProvider;
+import slimeknights.tconstruct.smeltery.data.SmelteryRecipeProvider;
+import slimeknights.tconstruct.tables.data.TableRecipeProvider;
+import slimeknights.tconstruct.tools.data.ModifierRecipeProvider;
+import slimeknights.tconstruct.tools.data.ToolsRecipeProvider;
+import slimeknights.tconstruct.tools.data.material.MaterialRecipeProvider;
 import slimeknights.tconstruct.common.data.ConfigurationDataProvider;
 import slimeknights.tconstruct.common.data.DamageTypeProvider;
+import slimeknights.tconstruct.common.data.NamedDataProvider;
 import slimeknights.tconstruct.common.data.loot.GlobalLootModifiersProvider;
 import slimeknights.tconstruct.common.data.loot.LootTableInjectionProvider;
 import slimeknights.tconstruct.common.data.loot.TConstructLootTableProvider;
@@ -50,7 +58,7 @@ import slimeknights.tconstruct.common.data.tags.ItemTagProvider;
 import slimeknights.tconstruct.common.data.tags.MenuTypeTagProvider;
 import slimeknights.tconstruct.common.data.tags.PotionTagProvider;
 import slimeknights.tconstruct.common.network.TinkerNetwork;
-import slimeknights.tconstruct.common.recipe.ConfigCondition;
+import slimeknights.tconstruct.common.json.ConfigEnabledCondition;
 import slimeknights.tconstruct.fluids.TinkerFluids;
 import slimeknights.tconstruct.gadgets.TinkerGadgets;
 import slimeknights.tconstruct.library.TinkerItemDisplays;
@@ -93,7 +101,7 @@ public class TConstruct {
   public static final Logger LOG = LogManager.getLogger(MOD_ID);
   public static final Random RANDOM = new Random();
   private static final DeferredRegister<MapCodec<? extends ICondition>> CONDITION_CODECS = DeferredRegister.create(NeoForgeRegistries.Keys.CONDITION_CODECS, MOD_ID);
-  public static final DeferredHolder<MapCodec<? extends ICondition>, MapCodec<ConfigCondition>> CONFIG_CONDITION = CONDITION_CODECS.register("config", () -> ConfigCondition.CODEC);
+  public static final DeferredHolder<MapCodec<? extends ICondition>, MapCodec<ConfigEnabledCondition>> CONFIG_CONDITION = CONDITION_CODECS.register("config", () -> ConfigEnabledCondition.CODEC);
 
   /* Instance of this mod, used for grabbing prototype fields */
   public static TConstruct instance;
@@ -108,6 +116,7 @@ public class TConstruct {
   public TConstruct(IEventBus bus, ModContainer modContainer) {
     modContainer.registerConfig(Type.COMMON, Config.commonSpec);
     modContainer.registerConfig(Type.CLIENT, Config.clientSpec);
+    NeoForgeMod.enableMilkFluid();
 
     instance = this;
 
@@ -203,10 +212,18 @@ public class TConstruct {
 
     // other datagen
     generator.addProvider(server, new TConstructLootTableProvider(packOutput, lookupProvider));
-    generator.addProvider(server, new AdvancementsProvider(packOutput));
+    generator.addProvider(server, new AdvancementsProvider(packOutput, lookupProvider, datapackRegistryProvider.getRegistryProvider()));
     generator.addProvider(server, new GlobalLootModifiersProvider(packOutput, lookupProvider));
     generator.addProvider(server, new LootTableInjectionProvider(packOutput));
     generator.addProvider(server, new ConfigurationDataProvider(packOutput));
+
+    // Keep all first-party recipe families on the same 1.21 RecipeOutput bridge.
+    generator.addProvider(server, new NamedDataProvider("TConstruct common recipes", new CommonRecipeProvider(packOutput, lookupProvider)));
+    generator.addProvider(server, new NamedDataProvider("TConstruct smeltery recipes", new SmelteryRecipeProvider(packOutput, lookupProvider)));
+    generator.addProvider(server, new NamedDataProvider("TConstruct table recipes", new TableRecipeProvider(packOutput, lookupProvider)));
+    generator.addProvider(server, new NamedDataProvider("TConstruct tool recipes", new ToolsRecipeProvider(packOutput, lookupProvider)));
+    generator.addProvider(server, new NamedDataProvider("TConstruct material recipes", new MaterialRecipeProvider(packOutput, lookupProvider)));
+    generator.addProvider(server, new NamedDataProvider("TConstruct modifier recipes", new ModifierRecipeProvider(packOutput, lookupProvider)));
   }
 
   /* Utils */

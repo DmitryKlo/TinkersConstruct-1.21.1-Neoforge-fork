@@ -33,6 +33,7 @@ import slimeknights.tconstruct.smeltery.TinkerSmeltery;
 import java.util.List;
 
 /** Shared by melter and smeltery */
+@SuppressWarnings("removal")
 public class MeltingCategory extends AbstractMeltingCategory {
   private static final Component TITLE = TConstruct.makeTranslation("jei", "melting.title");
   private static final Component TOOLTIP_SMELTERY = TConstruct.makeTranslation("jei", "melting.smeltery").withStyle(ChatFormatting.GRAY, ChatFormatting.UNDERLINE);

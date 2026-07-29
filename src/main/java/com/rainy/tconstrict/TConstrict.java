@@ -11,7 +11,7 @@ import org.slf4j.Logger;
 @Mod(TConstrict.MOD_ID)
 public final class TConstrict {
     public static final String MOD_ID = "tconstrict";
-    public static final String DISPLAY_NAME = "Tcostrict unofficial port 1.21.1 neoforge";
+    public static final String DISPLAY_NAME = "Unofficial Tinkers' Construct NeoForge 1.21.1 port test harness";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public TConstrict(IEventBus modEventBus, ModContainer modContainer) {

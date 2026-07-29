@@ -52,6 +52,7 @@ public class TinkerEffect extends MobEffect {
 
   /* Visibility */
 
+  @SuppressWarnings("removal")
   @Override
   public void initializeClient(Consumer<IClientMobEffectExtensions> consumer) {
     consumer.accept(new IClientMobEffectExtensions() {

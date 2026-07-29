@@ -20,6 +20,7 @@ import org.lwjgl.glfw.GLFW;
 import slimeknights.mantle.client.screen.ElementScreen;
 import slimeknights.mantle.client.screen.ModuleScreen;
 import slimeknights.mantle.client.screen.ScalableElementScreen;
+import slimeknights.mantle.inventory.WrapperSlot;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.common.network.TinkerNetwork;
@@ -40,18 +41,16 @@ import slimeknights.tconstruct.tables.network.TinkerStationRenamePacket;
 import slimeknights.tconstruct.tables.network.TinkerStationSelectionPacket;
 
 import javax.annotation.Nonnull;
-import java.lang.reflect.Field;
+import javax.annotation.Nullable;
 import java.util.List;
 
 import static slimeknights.tconstruct.tables.block.entity.table.TinkerStationBlockEntity.INPUT_SLOT;
 import static slimeknights.tconstruct.tables.block.entity.table.TinkerStationBlockEntity.TINKER_SLOT;
 
 public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntity,TinkerStationContainerMenu> {
-  private static final Field SLOT_X_FIELD = slotField("x");
-  private static final Field SLOT_Y_FIELD = slotField("y");
   // titles to display
   private static final Component COMPONENTS_TEXT = TConstruct.makeTranslation("gui", "tinker_station.components");
- // fallback text for crafting with no named slots
+  // fallback text for crafting with no named slots
   private static final Component ASCII_ANVIL = Component.literal("\n\n")
     .append("       .\n")
     .append("     /( _________\n")
@@ -219,18 +218,19 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
     int stillFilled = 0;
     for (int i = 0; i <= maxInputs; i++) {
       Slot slot = this.getMenu().getSlot(i);
+      TinkerStationSlot behaviorSlot = getTinkerStationSlot(slot);
       LayoutSlot layoutSlot = currentLayout.getSlot(i);
       if (layoutSlot.isHidden()) {
         // put the position in the still filled line
-        setSlotPosition(slot, STILL_FILLED_X - STILL_FILLED_SPACING * stillFilled, STILL_FILLED_Y);
+        this.positionSlot(slot, STILL_FILLED_X - STILL_FILLED_SPACING * stillFilled, STILL_FILLED_Y);
         stillFilled++;
-        if (slot instanceof TinkerStationSlot tinkerSlot) {
-          tinkerSlot.deactivate();
+        if (behaviorSlot != null) {
+          behaviorSlot.deactivate();
         }
       } else {
-        setSlotPosition(slot, layoutSlot.getX(), layoutSlot.getY());
-        if (slot instanceof TinkerStationSlot tinkerSlot) {
-          tinkerSlot.activate(layoutSlot);
+        this.positionSlot(slot, layoutSlot.getX(), layoutSlot.getY());
+        if (behaviorSlot != null) {
+          behaviorSlot.activate(layoutSlot);
         }
       }
     }
@@ -246,6 +246,7 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
     // fetch the tool version of the result for the screen
     LazyToolStack lazyResult = tile.getResult();
+    LazyToolStack originalTool = tile.getTool();
 
     // if we have a message, display instead of refreshing the tool
     Component currentError = tile.getCurrentError();
@@ -271,7 +272,7 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
     // if there is no result, use the input
     if (lazyResult == null) {
-      lazyResult = tile.getTool();
+      lazyResult = originalTool;
     }
     updateArmorStandPreview(lazyResult.getStack());
 
@@ -377,7 +378,8 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
     RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
     for (int i = 0; i <= maxInputs; i++) {
       Slot slot = this.getMenu().getSlot(i);
-      if ((slot instanceof TinkerStationSlot tinkerSlot && (!tinkerSlot.isDormant() || slot.hasItem()))) {
+      TinkerStationSlot tinkerSlot = getTinkerStationSlot(slot);
+      if (tinkerSlot != null && (!tinkerSlot.isDormant() || slot.hasItem())) {
         SLOT_BORDER.draw(graphics, x + this.cornerX + slot.x - 1, y + this.cornerY + slot.y - 1);
       }
     }
@@ -538,7 +540,8 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
   @Override
   public void renderSlot(GuiGraphics graphics, Slot slotIn) {
     // don't draw dormant slots with no item
-    if (slotIn instanceof TinkerStationSlot && ((TinkerStationSlot) slotIn).isDormant() && !slotIn.hasItem()) {
+    TinkerStationSlot tinkerSlot = getTinkerStationSlot(slotIn);
+    if (tinkerSlot != null && tinkerSlot.isDormant() && !slotIn.hasItem()) {
       return;
     }
     super.renderSlot(graphics, slotIn);
@@ -546,10 +549,19 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
   @Override
   public boolean isHovering(Slot slotIn, double mouseX, double mouseY) {
-    if (slotIn instanceof TinkerStationSlot && ((TinkerStationSlot) slotIn).isDormant() && !slotIn.hasItem()) {
+    TinkerStationSlot tinkerSlot = getTinkerStationSlot(slotIn);
+    if (tinkerSlot != null && tinkerSlot.isDormant() && !slotIn.hasItem()) {
       return false;
     }
     return super.isHovering(slotIn, mouseX, mouseY);
+  }
+
+  @Nullable
+  private static TinkerStationSlot getTinkerStationSlot(Slot slot) {
+    while (slot instanceof WrapperSlot wrapper) {
+      slot = wrapper.parent;
+    }
+    return slot instanceof TinkerStationSlot tinkerSlot ? tinkerSlot : null;
   }
 
   protected void wood() {
@@ -636,25 +648,6 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
   @Override
   public void containerTick() {
     super.containerTick();
-  }
-
-  private static Field slotField(String name) {
-    try {
-      Field field = Slot.class.getDeclaredField(name);
-      field.setAccessible(true);
-      return field;
-    } catch (ReflectiveOperationException e) {
-      throw new ExceptionInInitializerError(e);
-    }
-  }
-
-  private static void setSlotPosition(Slot slot, int x, int y) {
-    try {
-      SLOT_X_FIELD.setInt(slot, x);
-      SLOT_Y_FIELD.setInt(slot, y);
-    } catch (IllegalAccessException e) {
-      throw new IllegalStateException("Unable to update tinker station slot position", e);
-    }
   }
 
   @Override

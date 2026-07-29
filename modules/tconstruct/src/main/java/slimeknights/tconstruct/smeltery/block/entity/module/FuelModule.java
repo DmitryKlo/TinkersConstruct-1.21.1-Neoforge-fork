@@ -238,6 +238,14 @@ public abstract class FuelModule implements ContainerData {
     return info.isEmpty() ? List.of() : List.of(info);
   }
 
+  /**
+   * Returns whether the client has a loaded backing handler snapshot. An empty
+   * fuel list is otherwise ambiguous during a multiblock structure refresh.
+   */
+  public boolean isFuelDataAvailable() {
+    return !getFuelInfos().isEmpty();
+  }
+
   /** Data class to hold information about the current fuel */
   @Getter
   @AllArgsConstructor(access = AccessLevel.PRIVATE)

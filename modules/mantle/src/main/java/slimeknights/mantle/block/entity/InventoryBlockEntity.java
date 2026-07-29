@@ -225,8 +225,10 @@ public abstract class InventoryBlockEntity extends NameableBlockEntity implement
       if (!inventory.getItem(i).isEmpty()) {
         CompoundTag itemTag = new CompoundTag();
         itemTag.putByte(TAG_SLOT, (byte) i);
-        inventory.getItem(i).save(registries, itemTag);
-        nbttaglist.add(itemTag);
+        Tag saved = inventory.getItem(i).save(registries, itemTag);
+        if (saved instanceof CompoundTag savedItem) {
+          nbttaglist.add(savedItem);
+        }
       }
     }
 

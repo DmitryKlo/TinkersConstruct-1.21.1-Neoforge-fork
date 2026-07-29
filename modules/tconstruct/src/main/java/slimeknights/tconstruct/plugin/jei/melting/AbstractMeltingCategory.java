@@ -34,6 +34,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** Shared logic between melting and foundry */
+@SuppressWarnings("removal")
 public abstract class AbstractMeltingCategory implements IRecipeCategory<MeltingRecipe> {
   protected static final ResourceLocation BACKGROUND_LOC = TConstruct.getResource("textures/gui/jei/melting.png");
   protected static final String KEY_COOLING_TIME = TConstruct.makeTranslationKey("jei", "melting.time");

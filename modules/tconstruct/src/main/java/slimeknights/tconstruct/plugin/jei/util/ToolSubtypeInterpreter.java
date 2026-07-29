@@ -12,6 +12,7 @@ import java.util.List;
 /**
  * Subtype interpreter for tools, treats the tool as unique in ingredient list, generic in recipes
  */
+@SuppressWarnings("removal")
 public enum ToolSubtypeInterpreter implements IIngredientSubtypeInterpreter<ItemStack> {
   /** Materials are always considered */
   ALWAYS,

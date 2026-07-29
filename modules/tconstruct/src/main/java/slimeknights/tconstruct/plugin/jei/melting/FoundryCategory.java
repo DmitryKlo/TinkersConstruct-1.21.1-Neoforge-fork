@@ -21,6 +21,7 @@ import slimeknights.tconstruct.smeltery.TinkerSmeltery;
 import java.util.function.Function;
 
 /** Extension of melting for byproducts, but ditchs solid fuels */
+@SuppressWarnings("removal")
 public class FoundryCategory extends AbstractMeltingCategory {
   private static final Component TITLE = TConstruct.makeTranslation("jei", "foundry.title");
 

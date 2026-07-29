@@ -37,6 +37,7 @@ import java.util.List;
 /**
  * Entity melting display in JEI
  */
+@SuppressWarnings("removal")
 public class EntityMeltingRecipeCategory implements IRecipeCategory<EntityMeltingRecipe> {
   public static final ResourceLocation BACKGROUND_LOC = TConstruct.getResource("textures/gui/jei/melting.png");
   private static final Component TITLE = TConstruct.makeTranslation("jei", "entity_melting.title");

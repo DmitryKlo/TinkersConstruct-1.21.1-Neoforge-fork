@@ -43,6 +43,7 @@ public class MultilayerArmorItem extends ModifiableArmorItem {
     return ResourceLocation.withDefaultNamespace(ArmorUtil.getDummyArmorTexture(slot));
   }
 
+  @SuppressWarnings("removal")
   @Override
   public void initializeClient(Consumer<IClientItemExtensions> consumer) {
     consumer.accept(new ArmorModelDispatcher() {

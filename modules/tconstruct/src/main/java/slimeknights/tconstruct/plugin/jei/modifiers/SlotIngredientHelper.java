@@ -17,6 +17,7 @@ import slimeknights.tconstruct.tools.item.CreativeSlotItem;
 import java.util.List;
 
 /** Helper for treating modifier slots as ingredients in recipes */
+@SuppressWarnings("removal")
 public class SlotIngredientHelper implements IIngredientHelper<SlotCount> {
   private static final Component SLOTLESS = TConstruct.makeTranslation("stat", "slot.prefix.slotless");
   /** Gets the name of the given slots */

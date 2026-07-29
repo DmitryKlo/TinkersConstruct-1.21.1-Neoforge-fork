@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /** Common logic for {@link ShapedMaterialsExtension} and {@link ShapelessMaterialsExtension} */
+@SuppressWarnings("removal")
 public class MaterialsCraftingExtension<T extends CraftingRecipe & MaterialsCraftingTableRecipe> implements ICraftingCategoryExtension {
   protected final T recipe;
   private final ItemStack plainResult;

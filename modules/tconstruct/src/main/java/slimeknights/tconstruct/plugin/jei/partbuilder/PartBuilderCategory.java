@@ -30,6 +30,7 @@ import slimeknights.tconstruct.tables.TinkerTables;
 import java.awt.Color;
 import java.util.List;
 
+@SuppressWarnings("removal")
 public class PartBuilderCategory implements IRecipeCategory<IDisplayPartBuilderRecipe> {
   private static final ResourceLocation BACKGROUND_LOC = TConstruct.getResource("textures/gui/jei/tinker_station.png");
   private static final Component TITLE = TConstruct.makeTranslation("jei", "part_builder.title");

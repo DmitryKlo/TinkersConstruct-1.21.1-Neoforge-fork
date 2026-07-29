@@ -46,6 +46,7 @@ import slimeknights.tconstruct.common.TinkerModule;
 import slimeknights.tconstruct.common.data.model.ModelSpriteProvider;
 import slimeknights.tconstruct.common.data.model.TinkerBlockStateProvider;
 import slimeknights.tconstruct.common.data.model.TinkerItemModelProvider;
+import slimeknights.tconstruct.common.data.model.TinkerSpriteSourceProvider;
 import slimeknights.tconstruct.common.data.render.RenderFluidProvider;
 import slimeknights.tconstruct.common.data.render.RenderItemProvider;
 import slimeknights.tconstruct.common.json.BlockOrEntityCondition;
@@ -158,7 +159,7 @@ public final class TinkerCommons extends TinkerModule {
   /* Loot conditions */
   public static final RegistryObject<LootItemConditionType> lootConfig = LOOT_CONDITIONS.register(ConfigEnabledCondition.ID.getPath(), () -> new LootItemConditionType(com.mojang.serialization.MapCodec.unit(ConfigEnabledCondition.SPAWN_WITH_BOOK)));
   public static final RegistryObject<LootItemConditionType> lootBlockOrEntity = LOOT_CONDITIONS.register("block_or_entity", () -> new LootItemConditionType(com.mojang.serialization.MapCodec.unit(BlockOrEntityCondition.INSTANCE)));
-  public static final RegistryObject<LootItemConditionType> hasLootContextSet = LOOT_CONDITIONS.register("has_context_set", () -> new LootItemConditionType(com.mojang.serialization.MapCodec.unit(new HasLootContextSetCondition(net.minecraft.world.level.storage.loot.parameters.LootContextParamSets.EMPTY))));
+  public static final RegistryObject<LootItemConditionType> hasLootContextSet = LOOT_CONDITIONS.register("has_context_set", () -> new LootItemConditionType(HasLootContextSetCondition.CODEC));
   /** @deprecated use {@link slimeknights.mantle.loot.MantleLoot#TAG_FILLED} */
   @SuppressWarnings("removal")
   @Deprecated(forRemoval = true)
@@ -231,8 +232,14 @@ public final class TinkerCommons extends TinkerModule {
     PackOutput output = generator.getPackOutput();
     ExistingFileHelper existingFileHelper = event.getExistingFileHelper();
     boolean client = event.includeClient();
+    // Ported upstream assets may not all be available to every legacy sprite
+    // provider yet. Keep render-item datamaps independently reproducible.
+    if (Boolean.getBoolean("tconstruct.datagen.render_items_only")) {
+      generator.addProvider(client, new RenderItemProvider(output));
+      return;
+    }
     generator.addProvider(client, new ModelSpriteProvider(output, existingFileHelper));
-    // TODO 1.21: restore sprite source provider after ShieldBannerModifierSpriteSource is ported.
+    generator.addProvider(client, new TinkerSpriteSourceProvider(output, event.getLookupProvider(), existingFileHelper));
     generator.addProvider(client, new TinkerItemModelProvider(output, existingFileHelper));
     generator.addProvider(client, new TinkerBlockStateProvider(output, existingFileHelper));
     generator.addProvider(client, new RenderFluidProvider(output));

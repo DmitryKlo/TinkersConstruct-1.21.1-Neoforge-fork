@@ -1,52 +1,86 @@
 package slimeknights.tconstruct.library.modifiers.modules.build;
 
-import lombok.RequiredArgsConstructor;
+import net.minecraft.tags.TagKey;
 import net.minecraft.resources.ResourceLocation;
-import slimeknights.mantle.data.loadable.Loadables;
-import slimeknights.mantle.data.loadable.primitive.IntLoadable;
+import net.minecraft.world.item.Item;
+import slimeknights.mantle.data.loadable.primitive.BooleanLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
+import slimeknights.mantle.data.predicate.IJsonPredicate;
+import slimeknights.tconstruct.library.json.predicate.tool.ToolContextPredicate;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
-import slimeknights.tconstruct.library.modifiers.ModifierId;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
+import slimeknights.tconstruct.library.modifiers.ModifierId;
 import slimeknights.tconstruct.library.modifiers.hook.build.ModifierTraitHook;
-import slimeknights.tconstruct.library.modifiers.hook.build.ModifierTraitHook.TraitBuilder;
 import slimeknights.tconstruct.library.modifiers.modules.ModifierModule;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModifierCondition;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModifierCondition.ConditionalModule;
 import slimeknights.tconstruct.library.module.HookProvider;
 import slimeknights.tconstruct.library.module.ModuleHook;
 import slimeknights.tconstruct.library.tools.nbt.IToolContext;
 
 import java.util.List;
 
-@RequiredArgsConstructor
-public final class ModifierTraitModule implements ModifierTraitHook, ModifierModule {
+/**
+ * Module for a modifier to have a nested modifier as a trait.
+ * TODO 1.21: level range does not actually function when this module is applied across multiple sources, remove it.
+ */
+public record ModifierTraitModule(ModifierEntry modifier, boolean fixedLevel, ModifierCondition<IToolContext> condition)
+  implements ModifierTraitHook, ModifierModule, ConditionalModule<IToolContext> {
   private static final List<ModuleHook<?>> DEFAULT_HOOKS = HookProvider.<ModifierTraitModule>defaultHooks(ModifierHooks.MODIFIER_TRAITS);
   public static final RecordLoadable<ModifierTraitModule> LOADER = RecordLoadable.create(
-    Loadables.RESOURCE_LOCATION.requiredField("modifier", m -> m.modifier),
-    IntLoadable.FROM_ZERO.requiredField("level", m -> m.level),
+    ModifierEntry.LOADABLE.directField(ModifierTraitModule::modifier),
+    BooleanLoadable.INSTANCE.requiredField("fixed_level", ModifierTraitModule::fixedLevel),
+    ModifierCondition.CONTEXT_FIELD,
     ModifierTraitModule::new);
 
-  private final ResourceLocation modifier;
-  private final int level;
+  /** @deprecated use {@link #ModifierTraitModule(ModifierEntry, boolean, IJsonPredicate)} */
+  @Deprecated(forRemoval = true)
+  public ModifierTraitModule {}
 
-  public ModifierTraitModule(ResourceLocation modifier, int level, boolean required) {
-    this(modifier, level);
+  public ModifierTraitModule(ModifierEntry modifier, boolean fixedLevel, IJsonPredicate<IToolContext> tool) {
+    this(modifier, fixedLevel, ModifierCondition.ANY_CONTEXT.with(tool));
   }
 
-  public ModifierTraitModule(ModifierId modifier, int level, boolean required) {
-    this(modifier.getLocation(), level);
+  /** @deprecated use {@link #ModifierTraitModule(ModifierId, int, boolean, IJsonPredicate)} */
+  @Deprecated(forRemoval = true)
+  public ModifierTraitModule(ModifierId id, int level, boolean fixedLevel, ModifierCondition<IToolContext> condition) {
+    this(new ModifierEntry(id, level), fixedLevel, condition);
   }
 
-  public ModifierTraitModule(ModifierId modifier, int level, boolean required, Object condition) {
-    this(modifier.getLocation(), level);
+  public ModifierTraitModule(ModifierId id, int level, boolean fixedLevel, IJsonPredicate<IToolContext> tool) {
+    this(new ModifierEntry(id, level), fixedLevel, tool);
   }
 
-  public static ModifierTraitModule tagCondition(ModifierId modifier, Object tag) {
-    return new ModifierTraitModule(modifier.getLocation(), 1);
+  public ModifierTraitModule(ModifierEntry modifier, boolean fixedLevel) {
+    this(modifier, fixedLevel, ModifierCondition.ANY_CONTEXT);
+  }
+
+  public ModifierTraitModule(ModifierId id, int level, boolean fixedLevel) {
+    this(id, level, fixedLevel, ModifierCondition.ANY_CONTEXT);
+  }
+
+  public ModifierTraitModule(ResourceLocation id, int level, boolean fixedLevel) {
+    this(new ModifierId(id), level, fixedLevel);
+  }
+
+  /** Common use case of a modifier only applied to specifically tagged tools. */
+  public static ModifierTraitModule tagCondition(ModifierId id, TagKey<Item> tag) {
+    return new ModifierTraitModule(id, 1, false, ToolContextPredicate.tag(tag));
   }
 
   @Override
-  public RecordLoadable<ModifierTraitModule> getLoader() {
-    return LOADER;
+  public void addTraits(IToolContext context, ModifierEntry self, TraitBuilder builder, boolean firstEncounter) {
+    if (condition.matches(context, self)) {
+      if (fixedLevel) {
+        if (firstEncounter) {
+          builder.add(this.modifier);
+        }
+      } else if (self.getLevel() == 1) {
+        builder.add(this.modifier);
+      } else {
+        builder.add(this.modifier.withLevel(this.modifier.getLevel() * self.getLevel()));
+      }
+    }
   }
 
   @Override
@@ -55,9 +89,7 @@ public final class ModifierTraitModule implements ModifierTraitHook, ModifierMod
   }
 
   @Override
-  public void addTraits(IToolContext context, ModifierEntry modifier, TraitBuilder builder, boolean firstEncounter) {
-    if (firstEncounter) {
-      builder.add(new ModifierId(this.modifier), level);
-    }
+  public RecordLoadable<ModifierTraitModule> getLoader() {
+    return LOADER;
   }
 }

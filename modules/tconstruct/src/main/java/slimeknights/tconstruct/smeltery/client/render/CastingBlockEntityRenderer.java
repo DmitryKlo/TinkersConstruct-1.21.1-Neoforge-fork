@@ -67,10 +67,8 @@ public class CastingBlockEntityRenderer implements BlockEntityRenderer<CastingBl
 
       // render renderItems
       if (!renderItems.isEmpty()) {
-        // While cooling, show the result forming in the fluid instead of lifting the cast above it.
-        if (itemOpacity <= 0) {
-          RenderingHelper.renderItem(matrices, buffer, casting.getItem(0), renderItems.get(0), light);
-        }
+        // The cast remains on the table while the recipe output forms beneath it.
+        RenderingHelper.renderItem(matrices, buffer, casting.getItem(0), renderItems.get(0), light);
 
         // output may be the recipe output instead of the current item
         if (renderItems.size() >= 2) {

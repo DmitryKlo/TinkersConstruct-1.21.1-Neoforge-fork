@@ -136,6 +136,7 @@ import java.util.stream.Collectors;
 import static slimeknights.mantle.Mantle.commonResource;
 
 @JeiPlugin
+@SuppressWarnings("removal")
 public class JEIPlugin implements IModPlugin {
   /** Recipes that are meant as jokes and tend to confuse players, so are hidden */
   private static final ResourceLocation[] EASTER_EGG_RECIPES = {

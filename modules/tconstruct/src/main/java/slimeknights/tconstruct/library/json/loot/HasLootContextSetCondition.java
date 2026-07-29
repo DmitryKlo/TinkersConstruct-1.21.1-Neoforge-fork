@@ -4,6 +4,7 @@ import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSyntaxException;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
@@ -19,6 +20,9 @@ import slimeknights.tconstruct.shared.TinkerCommons;
  * TODO: migrate to Mantle
  */
 public record HasLootContextSetCondition(LootContextParamSet set) implements LootItemCondition {
+  public static final MapCodec<HasLootContextSetCondition> CODEC = LootContextParamSets.CODEC.fieldOf("set")
+    .xmap(HasLootContextSetCondition::new, HasLootContextSetCondition::set);
+
   /** Creates a new builder instance */
   public static Builder builder(LootContextParamSet set) {
     return new Builder(set);

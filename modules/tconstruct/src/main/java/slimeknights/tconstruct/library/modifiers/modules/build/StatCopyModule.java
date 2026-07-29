@@ -1,23 +1,80 @@
 package slimeknights.tconstruct.library.modifiers.modules.build;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.ApiStatus.Internal;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
+import slimeknights.tconstruct.library.json.LevelingValue;
+import slimeknights.tconstruct.library.modifiers.ModifierEntry;
+import slimeknights.tconstruct.library.modifiers.ModifierHooks;
+import slimeknights.tconstruct.library.modifiers.hook.build.ToolStatsModifierHook;
 import slimeknights.tconstruct.library.modifiers.modules.ModifierModule;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModifierCondition;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModifierCondition.ConditionalModule;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModuleBuilder;
+import slimeknights.tconstruct.library.module.HookProvider;
 import slimeknights.tconstruct.library.module.ModuleHook;
+import slimeknights.tconstruct.library.tools.nbt.IToolContext;
+import slimeknights.tconstruct.library.tools.stat.INumericToolStat;
+import slimeknights.tconstruct.library.tools.stat.ModifierStatsBuilder;
+import slimeknights.tconstruct.library.tools.stat.ToolStats;
 
 import java.util.List;
 
-public final class StatCopyModule implements ModifierModule {
-  public static final RecordLoadable<StatCopyModule> LOADER = RecordLoadable.singleton(new StatCopyModule());
-  public static Builder builder(Object from, Object to) { return new Builder(); }
+/** Module that copies a percentage of one stat into another. */
+public record StatCopyModule(
+  INumericToolStat<?> target,
+  INumericToolStat<?> source,
+  LevelingValue percentage,
+  ModifierCondition<IToolContext> condition
+) implements ToolStatsModifierHook, ModifierModule, ConditionalModule<IToolContext> {
+  private static final List<ModuleHook<?>> DEFAULT_HOOKS = HookProvider.<StatCopyModule>defaultHooks(ModifierHooks.TOOL_STATS);
+  public static final RecordLoadable<StatCopyModule> LOADER = RecordLoadable.create(
+    ToolStats.NUMERIC_LOADER.requiredField("target", StatCopyModule::target),
+    ToolStats.NUMERIC_LOADER.requiredField("source", StatCopyModule::source),
+    LevelingValue.LOADABLE.directField(StatCopyModule::percentage),
+    ModifierCondition.CONTEXT_FIELD,
+    StatCopyModule::new);
+
+  @Internal
+  public StatCopyModule {}
 
   @Override
-  public RecordLoadable<StatCopyModule> getLoader() { return LOADER; }
+  public List<ModuleHook<?>> getDefaultHooks() {
+    return DEFAULT_HOOKS;
+  }
 
   @Override
-  public List<ModuleHook<?>> getDefaultHooks() { return List.of(); }
+  public RecordLoadable<StatCopyModule> getLoader() {
+    return LOADER;
+  }
 
-  public static final class Builder {
-    public Builder eachLevel(float value) { return this; }
-    public StatCopyModule build() { return new StatCopyModule(); }
+  @Override
+  public Integer getPriority() {
+    return 50;
+  }
+
+  @Override
+  public void addToolStats(IToolContext context, ModifierEntry modifier, ModifierStatsBuilder builder) {
+    if (condition.matches(context, modifier)) {
+      target.add(
+        builder,
+        builder.getStat(source).floatValue() * percentage.compute(modifier.getEffectiveLevel()) / builder.getMultiplier(source));
+    }
+  }
+
+  public static Builder builder(INumericToolStat<?> target, INumericToolStat<?> source) {
+    return new Builder(target, source);
+  }
+
+  @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+  public static class Builder extends ModuleBuilder.Context<Builder> implements LevelingValue.Builder<StatCopyModule> {
+    private final INumericToolStat<?> target;
+    private final INumericToolStat<?> source;
+
+    @Override
+    public StatCopyModule amount(float flat, float eachLevel) {
+      return new StatCopyModule(target, source, new LevelingValue(flat, eachLevel), condition);
+    }
   }
 }

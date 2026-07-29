@@ -7,46 +7,72 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.common.conditions.ItemExistsCondition;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public interface FinishedRecipe {
-  static RecipeOutput output(Consumer<FinishedRecipe> consumer) {
-    return new RecipeOutput() {
-      private final Advancement.Builder advancement = Advancement.Builder.advancement();
+  ThreadLocal<HolderLookup.Provider> SERIALIZATION_REGISTRIES = new ThreadLocal<>();
+  ThreadLocal<Set<ResourceLocation>> EMITTED_RECIPE_IDS = ThreadLocal.withInitial(HashSet::new);
 
+  static RecipeOutput output(Consumer<FinishedRecipe> consumer) {
+    HolderLookup.Provider registries = SERIALIZATION_REGISTRIES.get();
+    if (registries == null) {
+      registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+    }
+    return output(consumer, registries);
+  }
+
+  static void setSerializationRegistries(HolderLookup.Provider registries) {
+    SERIALIZATION_REGISTRIES.set(registries);
+  }
+
+  static void clearSerializationRegistries() {
+    SERIALIZATION_REGISTRIES.remove();
+    EMITTED_RECIPE_IDS.remove();
+  }
+
+  static RecipeOutput output(Consumer<FinishedRecipe> consumer, HolderLookup.Provider registries) {
+    return new RecipeOutput() {
       @Override
       public Advancement.Builder advancement() {
-        return advancement;
+        return Advancement.Builder.advancement();
       }
 
       @Override
       public void accept(ResourceLocation id, Recipe<?> recipe, @Nullable AdvancementHolder advancement, ICondition... conditions) {
         @SuppressWarnings("unchecked")
         RecipeSerializer<Recipe<?>> serializer = (RecipeSerializer<Recipe<?>>) (RecipeSerializer<?>) recipe.getSerializer();
-        JsonElement encoded = serializer.codec().codec().encodeStart(JsonOps.INSTANCE, recipe).getOrThrow(IllegalStateException::new);
+        RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
+        JsonElement encoded = serializer.codec().codec().encodeStart(ops, recipe)
+          .getOrThrow(error -> new IllegalStateException("Failed to encode recipe " + id + ": " + error));
         if (!encoded.isJsonObject()) {
           throw new IllegalStateException("Recipe codec for " + id + " did not encode to a JSON object");
         }
         JsonObject recipeData = encoded.getAsJsonObject().deepCopy();
         recipeData.remove("type");
         if (conditions.length > 0) {
-          ICondition.writeConditions(JsonOps.INSTANCE, recipeData, Arrays.asList(conditions));
+          ICondition.writeConditions(ops, recipeData, Arrays.asList(conditions));
         }
         @Nullable
-        final JsonObject advancementJson = advancement == null ? null : Advancement.CODEC.encodeStart(JsonOps.INSTANCE, advancement.value())
-          .getOrThrow(IllegalStateException::new)
+        final JsonObject advancementJson = advancement == null ? null : Advancement.CODEC.encodeStart(ops, advancement.value())
+            .getOrThrow(error -> new IllegalStateException("Failed to encode advancement for " + id + ": " + error))
           .getAsJsonObject();
         @Nullable
         final ResourceLocation advancementId = advancement == null ? null : advancement.id();
@@ -88,10 +114,21 @@ public interface FinishedRecipe {
   static Consumer<FinishedRecipe> consumer(RecipeOutput output) {
     return finishedRecipe -> {
       JsonObject json = finishedRecipe.serializeRecipe().deepCopy();
-      JsonElement typeElement = json.remove("type");
-      if (typeElement == null) {
-        throw new IllegalStateException("Recipe " + finishedRecipe.getId() + " missing type");
+      HolderLookup.Provider registries = SERIALIZATION_REGISTRIES.get();
+      if (registries == null) {
+        registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
       }
+      RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
+      // Legacy builders serialize only the recipe payload. The 1.21 RecipeOutput bridge
+      // needs the registry serializer id to decode that payload before writing it.
+      if (!json.has("type")) {
+        ResourceLocation serializerId = BuiltInRegistries.RECIPE_SERIALIZER.getKey(finishedRecipe.getType());
+        if (serializerId == null) {
+          throw new IllegalStateException("Recipe " + finishedRecipe.getId() + " has an unregistered serializer");
+        }
+        json.addProperty("type", serializerId.toString());
+      }
+      JsonElement typeElement = json.remove("type");
       ResourceLocation typeId = ResourceLocation.parse(typeElement.getAsString());
       @SuppressWarnings("unchecked")
       RecipeSerializer<Recipe<?>> serializer = (RecipeSerializer<Recipe<?>>) (RecipeSerializer<?>) BuiltInRegistries.RECIPE_SERIALIZER.get(typeId);
@@ -99,13 +136,27 @@ public interface FinishedRecipe {
         throw new IllegalStateException("Unknown recipe serializer " + typeId);
       }
       ICondition[] conditions = extractConditions(json);
-      Recipe<?> recipe = serializer.codec().codec().parse(JsonOps.INSTANCE, json).getOrThrow(IllegalStateException::new);
+      if (Arrays.stream(conditions).anyMatch(FinishedRecipe::isDatagenFalseCondition)) {
+        return;
+      }
+      unwrapLegacyVanillaIngredients(json);
+      Recipe<?> recipe;
+      try {
+        recipe = serializer.codec().codec().parse(ops, json)
+          .getOrThrow(error -> new IllegalStateException("Failed to decode recipe " + finishedRecipe.getId() + ": " + error));
+      } catch (RuntimeException error) {
+        throw new IllegalStateException("Failed to decode recipe " + finishedRecipe.getId() + ": " + json, error);
+      }
       AdvancementHolder advancement = null;
       ResourceLocation advancementId = finishedRecipe.getAdvancementId();
       JsonObject advancementJson = finishedRecipe.serializeAdvancement();
       if (advancementId != null && advancementJson != null) {
-        Advancement advancementValue = Advancement.CODEC.parse(JsonOps.INSTANCE, advancementJson).getOrThrow(IllegalStateException::new);
+        Advancement advancementValue = Advancement.CODEC.parse(ops, advancementJson)
+          .getOrThrow(error -> new IllegalStateException("Failed to decode advancement for " + finishedRecipe.getId() + ": " + error));
         advancement = new AdvancementHolder(advancementId, advancementValue);
+      }
+      if (!EMITTED_RECIPE_IDS.get().add(finishedRecipe.getId())) {
+        return;
       }
       output.accept(finishedRecipe.getId(), recipe, advancement, conditions);
     };
@@ -127,6 +178,53 @@ public interface FinishedRecipe {
       return conditions.toArray(ICondition[]::new);
     }
     return new ICondition[0];
+  }
+
+  /**
+   * Legacy datagen represented plain ingredients through a Mantle custom-ingredient
+   * wrapper. They are already vanilla ingredients by the time a 1.21 recipe is
+   * decoded, so retaining the wrapper would try to deserialize an AbstractIngredient
+   * from a plain Ingredient and fail.
+   */
+  private static void unwrapLegacyVanillaIngredients(JsonElement element) {
+    if (element instanceof JsonArray array) {
+      for (int i = 0; i < array.size(); i++) {
+        JsonElement child = array.get(i);
+        if (isLegacyVanillaIngredient(child)) {
+          JsonObject unwrapped = child.getAsJsonObject().deepCopy();
+          unwrapped.remove("type");
+          array.set(i, unwrapped);
+        } else {
+          unwrapLegacyVanillaIngredients(child);
+        }
+      }
+    } else if (element instanceof JsonObject object) {
+      for (Map.Entry<String, JsonElement> entry : new ArrayList<>(object.entrySet())) {
+        JsonElement child = entry.getValue();
+        if (isLegacyVanillaIngredient(child)) {
+          JsonObject unwrapped = child.getAsJsonObject().deepCopy();
+          unwrapped.remove("type");
+          object.add(entry.getKey(), unwrapped);
+        } else {
+          unwrapLegacyVanillaIngredients(child);
+        }
+      }
+    }
+  }
+
+  private static boolean isLegacyVanillaIngredient(JsonElement element) {
+    return element.isJsonObject() && element.getAsJsonObject().has("type")
+      && "mantle:vanilla_ingredient".equals(element.getAsJsonObject().get("type").getAsString());
+  }
+
+  private static boolean isDatagenFalseCondition(ICondition condition) {
+    if (condition instanceof ItemExistsCondition item) {
+      return !item.test(ICondition.IContext.EMPTY);
+    }
+    if (condition.getClass().getSimpleName().equals("ModLoadedCondition")) {
+      return !condition.test(ICondition.IContext.EMPTY);
+    }
+    return false;
   }
 
   default JsonObject serializeRecipe() {

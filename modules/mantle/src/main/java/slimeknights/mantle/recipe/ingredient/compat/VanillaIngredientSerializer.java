@@ -14,7 +14,11 @@ public enum VanillaIngredientSerializer implements IIngredientSerializer<Ingredi
 
   @Override
   public Ingredient parse(JsonObject json) {
-    return Ingredient.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, json).result().orElse(Ingredient.EMPTY);
+    // NeoForge passes the custom ingredient discriminator to legacy serializers.
+    // Leaving it in place makes Ingredient.CODEC dispatch back to this serializer.
+    JsonObject vanilla = json.deepCopy();
+    vanilla.remove("type");
+    return Ingredient.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, vanilla).result().orElse(Ingredient.EMPTY);
   }
 
   @Override

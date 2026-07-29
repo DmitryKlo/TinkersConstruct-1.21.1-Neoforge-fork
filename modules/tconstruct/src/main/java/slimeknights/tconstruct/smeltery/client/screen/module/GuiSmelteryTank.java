@@ -1,6 +1,5 @@
 package slimeknights.tconstruct.smeltery.client.screen.module;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -74,19 +73,19 @@ public class GuiSmelteryTank implements IScreenWithFluidTank {
 
   /**
    * Renders the smeltery tank
-   * @param matrices  Matrix stack instance
+   * @param graphics  GUI graphics instance
    */
-  public void renderFluids(PoseStack matrices) {
+  public void renderFluids(GuiGraphics graphics) {
     // draw liquids
     if (tank.getContained() > 0) {
       int[] heights = calcLiquidHeights(true);
 
       int bottom = y + height;
-      for (int i = 0; i < heights.length; i++) {
-        int fluidH = Math.min(heights[i], bottom - y);
+      for (int i = 0; i < heights.length && i < tank.getFluids().size(); i++) {
+        int fluidH = Math.max(0, Math.min(heights[i], bottom - y));
         if (fluidH > 0) {
           FluidStack liquid = tank.getFluids().get(i);
-          GuiUtil.renderTiledFluid(matrices, parent, liquid, x, bottom - fluidH, width, fluidH, 100);
+          GuiUtil.renderTiledFluid(graphics, parent, liquid, x, bottom - fluidH, width, fluidH, 100);
           bottom -= fluidH;
         }
       }

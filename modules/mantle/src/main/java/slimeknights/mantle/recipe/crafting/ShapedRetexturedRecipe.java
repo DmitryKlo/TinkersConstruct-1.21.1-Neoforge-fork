@@ -62,7 +62,10 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
    * @param matchAll   If true, all inputs must match for the recipe to match
    */
   protected ShapedRetexturedRecipe(ResourceLocation id, ShapedRecipe orig, Ingredient texture, boolean matchAll) {
-    this(id, orig.getGroup(), orig.category(), orig.getWidth(), orig.getHeight(), orig.getIngredients(), orig.getResultItem(null), orig.showNotification(), texture, matchAll);
+    super(orig.getGroup(), orig.category(), orig.pattern, orig.getResultItem(null), orig.showNotification());
+    this.id = id;
+    this.texture = texture;
+    this.matchAll = matchAll;
   }
 
   /**

@@ -70,7 +70,7 @@ public class HeatingStructureScreen extends MultiModuleScreen<HeatingStructureCo
       FuelModule fuelModule = te.getFuelModule();
       // we have 2 slots before the melting slots - the bucket input and the bucket output
       this.melting = new GuiMeltingModule(this, te.getMeltingInventory(), 2, fuelModule::getTemperature, sideInventory::shouldDrawSlot, sideInventory::getSlotX, sideInventory::getSlotY, BACKGROUND);
-      this.fuel = new GuiFuelModule(this, fuelModule, 153, 33, 14, 88, 153, 15, false, BACKGROUND);
+      this.fuel = new GuiFuelModule(this, fuelModule, 152, 32, 16, 90, 153, 15, false, BACKGROUND);
     } else {
       this.te = null;
       this.tank = null;
@@ -103,7 +103,7 @@ public class HeatingStructureScreen extends MultiModuleScreen<HeatingStructureCo
     super.renderBg(graphics, partialTicks, mouseX, mouseY);
 
     // render fluids
-    if (tank != null) tank.renderFluids(graphics.pose());
+    if (tank != null) tank.renderFluids(graphics);
   }
 
   /** Checks if the bucket button is hovered */

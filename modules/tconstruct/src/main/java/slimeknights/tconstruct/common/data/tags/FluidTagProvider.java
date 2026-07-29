@@ -26,6 +26,7 @@ public class FluidTagProvider extends FluidTagsProvider {
   }
 
   @Override
+  @SuppressWarnings("removal")
   protected void addTags(Provider pProvider) {
     // first, register common tags
     // slime

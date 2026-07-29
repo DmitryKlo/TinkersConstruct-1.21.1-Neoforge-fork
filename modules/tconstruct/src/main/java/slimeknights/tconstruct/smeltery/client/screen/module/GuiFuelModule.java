@@ -108,11 +108,11 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
       if (!fuelInfos.isEmpty()) {
         int[] heights = calcFuelHeights();
         int segmentY = y + height;
-        for (int i = 0; i < fuelInfos.size(); i++) {
-          int fluidHeight = Math.min(heights[i], segmentY - y);
+        for (int i = 0; i < fuelInfos.size() && i < heights.length; i++) {
+          int fluidHeight = Math.max(0, Math.min(heights[i], segmentY - y));
           if (fluidHeight > 0) {
             segmentY -= fluidHeight;
-            GuiUtil.renderTiledFluid(graphics.pose(), screen, fuelInfos.get(i).getFluid(), x, segmentY, width, fluidHeight, 100);
+            GuiUtil.renderTiledFluid(graphics, screen, fuelInfos.get(i).getFluid(), x, segmentY, width, fluidHeight, 100);
           }
         }
       }
@@ -221,13 +221,13 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
     return null;
   }
 
-  /** Refreshes fuel info without hiding the last known tank during a transient client-side structure reload. */
+  /** Refreshes fuel info while preserving only transiently unavailable snapshots. */
   private void refreshFuelInfo() {
     List<FuelInfo> current = fuelModule.getFuelInfos();
     if (!current.isEmpty()) {
       fuelInfos = current;
       fuelInfo = current.get(0);
-    } else if (!hasBackingTank() && !fuelModule.hasFuel()) {
+    } else if (fuelModule.isFuelDataAvailable()) {
       fuelInfos = List.of();
       fuelInfo = FuelInfo.EMPTY;
     }

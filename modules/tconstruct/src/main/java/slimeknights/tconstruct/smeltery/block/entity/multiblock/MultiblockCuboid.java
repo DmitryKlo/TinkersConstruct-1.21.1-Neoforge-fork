@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Plane;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.NbtUtils;
@@ -443,12 +444,24 @@ public abstract class MultiblockCuboid<T extends MultiblockStructureData> {
     if (!rootTag.contains(key, Tag.TAG_LIST)) {
       return Collections.emptyList();
     }
-    ListTag list = rootTag.getList(key, Tag.TAG_LONG);
+    ListTag list = (ListTag)rootTag.get(key);
+    if (list == null) {
+      return Collections.emptyList();
+    }
     List<BlockPos> collection = new ArrayList<>(list.size());
-    for (int i = 0; i < list.size(); i++) {
-      BlockPos pos = BlockPos.of(((LongTag)list.get(i)).getAsLong());
-      if (!pos.equals(BlockPos.ZERO)) {
-        collection.add(pos.offset(offset));
+    if (list.getElementType() == Tag.TAG_INT_ARRAY) {
+      for (int i = 0; i < list.size(); i++) {
+        int[] values = ((IntArrayTag)list.get(i)).getAsIntArray();
+        if (values.length == 3) {
+          collection.add(new BlockPos(values[0], values[1], values[2]).offset(offset));
+        }
+      }
+    } else if (list.getElementType() == Tag.TAG_LONG) {
+      for (int i = 0; i < list.size(); i++) {
+        BlockPos pos = BlockPos.of(((LongTag)list.get(i)).getAsLong());
+        if (!pos.equals(BlockPos.ZERO)) {
+          collection.add(pos.offset(offset));
+        }
       }
     }
     return collection;

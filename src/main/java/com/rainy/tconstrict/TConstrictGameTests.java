@@ -37,12 +37,17 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -77,6 +82,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.common.loot.LootModifierManager;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
@@ -111,6 +117,8 @@ import slimeknights.tconstruct.library.tools.capability.fluid.ToolTankHelper;
 import slimeknights.tconstruct.library.tools.capability.inventory.InventoryModule;
 import slimeknights.tconstruct.library.materials.IMaterialRegistry;
 import slimeknights.tconstruct.library.materials.MaterialRegistry;
+import slimeknights.tconstruct.library.materials.definition.MaterialVariant;
+import slimeknights.tconstruct.library.materials.definition.MaterialVariantId;
 import slimeknights.tconstruct.library.tools.definition.module.material.MaterialRepairToolHook;
 import slimeknights.tconstruct.library.tools.definition.module.mining.IsEffectiveToolHook;
 import slimeknights.tconstruct.library.tools.definition.ToolDefinitionLoader;
@@ -122,6 +130,7 @@ import slimeknights.tconstruct.library.tools.helper.ToolBuildHandler;
 import slimeknights.tconstruct.library.tools.helper.ToolHarvestLogic;
 import slimeknights.tconstruct.library.tools.layout.Patterns;
 import slimeknights.tconstruct.library.recipe.partbuilder.Pattern;
+import slimeknights.tconstruct.library.tools.item.IModifiable;
 import slimeknights.tconstruct.library.tools.item.ModifiableArrowItem;
 import slimeknights.tconstruct.library.tools.item.ModifiableItem;
 import slimeknights.tconstruct.library.tools.item.armor.ModifiableArmorItem;
@@ -130,9 +139,11 @@ import slimeknights.tconstruct.library.tools.nbt.ToolStack;
 import slimeknights.tconstruct.library.tools.stat.ToolStats;
 import slimeknights.tconstruct.library.recipe.TinkerRecipeTypes;
 import slimeknights.tconstruct.library.recipe.FluidValues;
+import slimeknights.tconstruct.library.recipe.alloying.AlloyRecipe;
 import slimeknights.tconstruct.library.TinkerItemDisplays;
 import slimeknights.tconstruct.library.recipe.fuel.MeltingFuel;
 import slimeknights.tconstruct.library.recipe.fuel.MeltingFuelLookup;
+import slimeknights.tconstruct.library.recipe.melting.IMeltingRecipe;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierId;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
@@ -141,6 +152,8 @@ import slimeknights.tconstruct.library.modifiers.fluid.FluidEffectContext;
 import slimeknights.tconstruct.library.modifiers.fluid.FluidEffectManager;
 import slimeknights.tconstruct.library.modifiers.fluid.FluidEffects;
 import slimeknights.tconstruct.library.modifiers.hook.interaction.InteractionSource;
+import slimeknights.tconstruct.library.modifiers.modules.build.RarityModule;
+import slimeknights.tconstruct.library.modifiers.modules.capacity.OverslimeModule;
 import slimeknights.tconstruct.library.tools.part.IMaterialItem;
 import slimeknights.tconstruct.smeltery.TinkerSmeltery;
 import slimeknights.tconstruct.smeltery.block.entity.module.FuelModule.FuelInfo;
@@ -161,6 +174,8 @@ import slimeknights.tconstruct.smeltery.block.entity.FluidCannonBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.component.TankBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.module.MeltingModuleInventory;
 import slimeknights.tconstruct.smeltery.block.entity.module.MultitankFuelModule;
+import slimeknights.tconstruct.smeltery.block.entity.module.alloying.MultiAlloyingModule;
+import slimeknights.tconstruct.smeltery.block.entity.module.alloying.SmelteryAlloyTank;
 import slimeknights.tconstruct.smeltery.client.screen.module.GuiSmelteryTank;
 import slimeknights.tconstruct.smeltery.item.CopperCanItem;
 import slimeknights.tconstruct.smeltery.item.TankItem;
@@ -183,7 +198,7 @@ import slimeknights.tconstruct.tables.menu.ModifierWorktableContainerMenu;
 import slimeknights.tconstruct.tables.menu.PartBuilderContainerMenu;
 import slimeknights.tconstruct.tables.menu.TinkerChestContainerMenu;
 import slimeknights.tconstruct.tables.menu.TinkerStationContainerMenu;
-import slimeknights.tconstruct.tables.client.inventory.module.SlotPositionHelper;
+import slimeknights.mantle.inventory.WrapperSlot;
 import slimeknights.tconstruct.tables.network.TinkerStationRenamePacket;
 import slimeknights.tconstruct.tables.network.TinkerStationSelectionPacket;
 import slimeknights.tconstruct.tools.TinkerToolParts;
@@ -201,6 +216,8 @@ import slimeknights.tconstruct.tools.entity.FluidEffectProjectile;
 import slimeknights.tconstruct.tools.entity.ModifiableArrow;
 import slimeknights.tconstruct.tools.entity.ThrownTool;
 import slimeknights.tconstruct.tools.item.ModifierCrystalItem;
+import slimeknights.tconstruct.tools.item.CrystalshotItem;
+import slimeknights.tconstruct.tools.logic.ModifierEvents;
 import slimeknights.tconstruct.tools.network.PushBlockRowPacket;
 import slimeknights.tconstruct.tools.network.TinkerControlPacket;
 import slimeknights.tconstruct.tools.network.ToolContainerFluidUpdatePacket;
@@ -225,6 +242,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 @PrefixGameTestTemplate(false)
+@SuppressWarnings("removal")
 public final class TConstrictGameTests {
     private TConstrictGameTests() {}
 
@@ -247,6 +265,48 @@ public final class TConstrictGameTests {
         helper.assertTrue(solid.getRate() > 0, "Solid fallback fuel must heat melting slots");
 
         helper.assertTrue(MeltingFuelLookup.findFuel(Fluids.WATER) == null, "Water must not be accepted as smeltery fuel");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void alloyRecipesLoadAndConsumeMultipleFluids(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos smelteryPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(smelteryPos, TinkerSmeltery.smelteryController.get().defaultBlockState(), Block.UPDATE_ALL);
+
+        SmelteryBlockEntity smeltery = (SmelteryBlockEntity) level.getBlockEntity(smelteryPos);
+        helper.assertTrue(smeltery != null, "Smeltery controller must exist for the alloy recipe test");
+        smeltery.getTank().setCapacity(2000);
+
+        ResourceLocation alloyId = ResourceLocation.fromNamespaceAndPath("tconstruct", "smeltery/alloys/molten_rose_gold");
+        AlloyRecipe alloy = level.getRecipeManager().byKey(alloyId)
+            .filter(holder -> holder.value() instanceof AlloyRecipe)
+            .map(holder -> (AlloyRecipe) holder.value())
+            .orElse(null);
+        helper.assertTrue(alloy != null, "Guaranteed molten rose gold alloy recipe must be loaded: " + alloyId);
+
+        long alloyCount = level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.ALLOYING.get()).size();
+        helper.assertTrue(alloyCount >= 11,
+            "All always-available upstream alloy recipes must be loaded; optional compat recipes may be gated by external metal tags; count=" + alloyCount);
+
+        SmelteryAlloyTank alloyTank = new SmelteryAlloyTank(smeltery.getTank());
+        alloyTank.setTemperature(alloy.getTemperature());
+        helper.assertTrue(smeltery.getTank().fill(new FluidStack(TinkerFluids.moltenCopper.get(), 90), FluidAction.EXECUTE) == 90,
+            "Alloy tank must accept the copper input amount");
+        helper.assertTrue(smeltery.getTank().fill(new FluidStack(TinkerFluids.moltenGold.get(), 90), FluidAction.EXECUTE) == 90,
+            "Alloy tank must accept the gold input amount");
+        helper.assertTrue(alloy.matches(alloyTank, level), "Rose gold recipe must match copper and gold inputs");
+        helper.assertTrue(alloy.canPerform(alloyTank), "Rose gold recipe must be executable at its required temperature");
+
+        MultiAlloyingModule module = new MultiAlloyingModule(smeltery, alloyTank);
+        helper.assertTrue(module.canAlloy(), "Smeltery alloying module must find the loaded alloy recipe");
+        module.doAlloy();
+
+        FluidStack output = smeltery.getTank().getFluidInTank(0);
+        helper.assertTrue(output.getFluid() == TinkerFluids.moltenRoseGold.get() && output.getAmount() == 180,
+            "Rose gold alloy must consume copper/gold and produce 180 mB molten rose gold; output=" + output);
+        helper.assertTrue(smeltery.getTank().getFluidInTank(1).isEmpty(),
+            "Alloy inputs must be drained instead of leaving a second input fluid");
         helper.succeed();
     }
 
@@ -320,6 +380,88 @@ public final class TConstrictGameTests {
         helper.useBlock(new BlockPos(1, 2, 1), player);
         helper.assertTrue(melter.createMenu(8, player.getInventory(), player).getType() == expectedMenuType,
             "Clicking a formed seared melter while holding an item must be able to resolve the melter menu type");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void coreVanillaMeltingRecipesResolveAcrossMaterialForms(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos melterPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(melterPos, TinkerSmeltery.searedMelter.get().defaultBlockState()
+            .setValue(ControllerBlock.IN_STRUCTURE, true), Block.UPDATE_ALL);
+
+        MelterBlockEntity melter = (MelterBlockEntity) level.getBlockEntity(melterPos);
+        helper.assertTrue(melter != null, "Broad melting recipe test must create a seared melter");
+        ItemStack[] expectedInputs = {
+            new ItemStack(Items.IRON_INGOT), new ItemStack(Items.RAW_IRON),
+            new ItemStack(Items.IRON_ORE), new ItemStack(Items.DEEPSLATE_IRON_ORE),
+            new ItemStack(Items.GOLD_INGOT), new ItemStack(Items.RAW_GOLD),
+            new ItemStack(Items.GOLD_ORE), new ItemStack(Items.DEEPSLATE_GOLD_ORE),
+            new ItemStack(Items.NETHER_GOLD_ORE),
+            new ItemStack(Items.COPPER_INGOT), new ItemStack(Items.RAW_COPPER),
+            new ItemStack(Items.COPPER_ORE), new ItemStack(Items.DEEPSLATE_COPPER_ORE),
+            new ItemStack(Items.DIAMOND), new ItemStack(Items.EMERALD),
+            new ItemStack(Items.QUARTZ), new ItemStack(Items.CLAY_BALL),
+            new ItemStack(Items.OBSIDIAN), new ItemStack(Items.SAND)
+        };
+
+        MeltingModuleInventory inventory = melter.getMeltingInventory();
+        for (ItemStack input : expectedInputs) {
+            inventory.setStackInSlot(0, input.copy());
+            helper.assertTrue(inventory.getRequiredTime(0) > 0 && inventory.getRequiredTemp(0) > 0,
+                "Expected vanilla melting input must resolve through generated common tags: input=" + input
+                    + ", time=" + inventory.getRequiredTime(0) + ", temperature=" + inventory.getRequiredTemp(0));
+            inventory.setStackInSlot(0, ItemStack.EMPTY);
+        }
+
+        long populatedRecipes = level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.MELTING.get()).stream()
+            .filter(holder -> holder.value().getIngredients().stream()
+                .anyMatch(ingredient -> ingredient.getItems().length > 0))
+            .count();
+        helper.assertTrue(populatedRecipes >= 300,
+            "The general melting data set must retain hundreds of recipes with populated ingredients; count=" + populatedRecipes);
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void metallicRepairKitsMeltBackIntoTheirSourceMetals(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos melterPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(melterPos, TinkerSmeltery.searedMelter.get().defaultBlockState()
+            .setValue(ControllerBlock.IN_STRUCTURE, true), Block.UPDATE_ALL);
+
+        MelterBlockEntity melter = (MelterBlockEntity) level.getBlockEntity(melterPos);
+        helper.assertTrue(melter != null, "Repair kit melting test must create a seared melter");
+        MeltingModuleInventory inventory = melter.getMeltingInventory();
+        MaterialVariantId[] materials = {
+            MaterialIds.cobalt,
+            MaterialIds.magnetite,
+            MaterialIds.kobold,
+            MaterialIds.knightly
+        };
+        Fluid[] expectedFluids = {
+            TinkerFluids.moltenCobalt.get(),
+            TinkerFluids.moltenSteel.get(),
+            TinkerFluids.moltenCobalt.get(),
+            TinkerFluids.moltenKnightmetal.get()
+        };
+
+        for (int i = 0; i < materials.length; i++) {
+            ItemStack repairKit = TinkerToolParts.repairKit.get().withMaterial(materials[i]);
+            inventory.setStackInSlot(0, repairKit);
+            IMeltingRecipe recipe = level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.MELTING.get()).stream()
+                .map(RecipeHolder::value)
+                .filter(candidate -> candidate.matches(inventory.getModule(0), level))
+                .findFirst()
+                .orElse(null);
+            helper.assertTrue(recipe != null,
+                "Metallic repair kit must resolve a material melting recipe: material=" + materials[i]);
+            FluidStack output = recipe.getOutput(inventory.getModule(0));
+            helper.assertTrue(output.getFluid() == expectedFluids[i] && output.getAmount() == FluidValues.INGOT * 2,
+                "Repair kit must melt into two ingots of its source metal: material=" + materials[i]
+                    + ", output=" + output);
+            inventory.setStackInSlot(0, ItemStack.EMPTY);
+        }
         helper.succeed();
     }
 
@@ -409,6 +551,312 @@ public final class TConstrictGameTests {
             "Melting recipe reload must populate smeltery recipes; count=" + level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.MELTING.get()).size());
         helper.assertTrue(level.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("tconstruct", "smeltery/melting/metal/iron/ingot")).isPresent(),
             "Melting recipe reload must include the representative upstream iron ingot recipe");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void everyUpstreamModifierAndToolDefinitionLoads(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ResourceLocation> modifierResources = level.getServer().getResourceManager()
+            .listResources(ModifierManager.FOLDER, id -> id.getNamespace().equals("tconstruct") && id.getPath().endsWith(".json"))
+            .keySet().stream().sorted().toList();
+        helper.assertTrue(modifierResources.size() == 292,
+            "The generated upstream modifier set must remain complete; expected=292, actual=" + modifierResources.size());
+
+        List<ResourceLocation> modifierRecipes = level.getServer().getResourceManager()
+            .listResources("recipe/tools/modifiers",
+                id -> id.getNamespace().equals("tconstruct") && id.getPath().endsWith(".json"))
+            .keySet().stream().sorted().toList();
+        helper.assertTrue(modifierRecipes.size() == 399,
+            "The complete upstream modifier recipe set, including condition-gated compat recipes, must remain packaged; expected=399, actual="
+                + modifierRecipes.size());
+
+        List<ModifierId> unresolved = modifierResources.stream().map(resource -> {
+            String path = resource.getPath();
+            return new ModifierId(ResourceLocation.fromNamespaceAndPath(
+                resource.getNamespace(),
+                path.substring(ModifierManager.FOLDER.length() + 1, path.length() - ".json".length())));
+        }).filter(id -> !ModifierManager.INSTANCE.contains(id)).toList();
+        helper.assertTrue(unresolved.equals(List.of(
+                new ModifierId("tconstruct", "embossed"),
+                new ModifierId("tconstruct", "headlight"),
+                new ModifierId("tconstruct", "the_one_probe"))),
+            "Only the three intentionally condition-gated modifiers may be absent; unresolved=" + unresolved);
+
+        List<Item> modifiableItems = BuiltInRegistries.ITEM.stream()
+            .filter(item -> item instanceof IModifiable)
+            .filter(item -> BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("tconstruct"))
+            .toList();
+        helper.assertTrue(modifiableItems.size() == 45,
+            "All upstream TConstruct tool, armor, ammo, and special item definitions must be registered; expected=45, actual="
+                + modifiableItems.size());
+        helper.assertTrue(ToolDefinitionLoader.getInstance().getRegisteredToolDefinitions().size() == 45,
+            "The definition loader must contain exactly the complete upstream definition set; registered="
+                + ToolDefinitionLoader.getInstance().getRegisteredToolDefinitions().size());
+        for (Item item : modifiableItems) {
+            IModifiable modifiable = (IModifiable)item;
+            ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(item);
+            ResourceLocation definitionId = modifiable.getToolDefinition().getId();
+            boolean migrationAlias = itemId.equals(ResourceLocation.fromNamespaceAndPath("tconstruct", "slimy_chestplate"))
+                && definitionId.equals(ResourceLocation.fromNamespaceAndPath("tconstruct", "slime_chestplate"));
+            helper.assertTrue(definitionId.equals(itemId) || migrationAlias,
+                "Modifiable item must be wired to its matching definition; item=" + itemId
+                    + ", definition=" + definitionId);
+            helper.assertTrue(modifiable.getToolDefinition().isDataLoaded(),
+                "Every modifiable item definition must load datapack data; item=" + itemId);
+        }
+
+        for (ModifierId id : List.of(
+            ModifierIds.pockets, ModifierIds.stepUp, ModifierIds.slurping, ModifierIds.splashing,
+            ModifierIds.spilling, ModifierIds.returning, ModifierIds.tank, ModifierIds.bucketing,
+            ModifierIds.spitting, ModifierIds.floaty, ModifierIds.overlord, ModifierIds.unbreakable)) {
+            helper.assertTrue(ModifierManager.INSTANCE.contains(id),
+                "Restored upgrade/ability modifier must resolve at runtime; missing=" + id);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void allGlobalLootModifiersDecodeAndLoad(GameTestHelper helper) {
+        int resourceCount = helper.getLevel().getServer().getResourceManager()
+            .listResources("loot_modifiers",
+                id -> id.getNamespace().equals("tconstruct") && id.getPath().endsWith(".json"))
+            .size();
+        helper.assertTrue(resourceCount == 21,
+            "The complete TConstruct global loot modifier resource set must be packaged; expected=21, actual="
+                + resourceCount);
+
+        try {
+            Class<?> handler = Class.forName("net.neoforged.neoforge.common.NeoForgeEventHandler");
+            var accessor = handler.getDeclaredMethod("getLootModifierManager");
+            accessor.setAccessible(true);
+            LootModifierManager manager = (LootModifierManager)accessor.invoke(null);
+            helper.assertTrue(manager.getAllLootMods().size() == resourceCount,
+                "Every packaged global loot modifier must decode and load; resources=" + resourceCount
+                    + ", loaded=" + manager.getAllLootMods().size());
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Unable to inspect NeoForge global loot modifier reload state", exception);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void restoredModifierModulesMatchUpstreamSemantics(GameTestHelper helper) {
+        ToolStack diamond = ToolStack.from(buildIronPickaxe());
+        int baseDurability = diamond.getStats().getInt(ToolStats.DURABILITY);
+        diamond.addModifier(ModifierIds.diamond, 1);
+        ItemStack diamondStack = diamond.createStack();
+        helper.assertTrue(RarityModule.getRarity(diamondStack) == Rarity.UNCOMMON,
+            "Diamond must apply the upstream uncommon rarity module");
+        helper.assertTrue(diamond.getStats().get(ToolStats.HARVEST_TIER) == Tiers.DIAMOND,
+            "Diamond must replace the harvest tier with the vanilla diamond tier");
+        helper.assertTrue(diamond.getStats().getInt(ToolStats.DURABILITY) == baseDurability + 500,
+            "Diamond must add exactly 500 durability through its stat module");
+
+        ToolStack netherite = ToolStack.from(buildIronPickaxe());
+        netherite.addModifier(ModifierIds.netherite, 1);
+        helper.assertTrue(RarityModule.getRarity(netherite.createStack()) == Rarity.RARE,
+            "Netherite must apply the upstream rare rarity module");
+        helper.assertTrue(netherite.getStats().get(ToolStats.HARVEST_TIER) == Tiers.NETHERITE,
+            "Netherite must replace the harvest tier with the vanilla netherite tier");
+
+        ToolStack emerald = ToolStack.from(buildIronPickaxe());
+        int emeraldBaseDurability = emerald.getStats().getInt(ToolStats.DURABILITY);
+        float emeraldBaseAttack = emerald.getStats().get(ToolStats.ATTACK_DAMAGE);
+        float emeraldBaseMining = emerald.getStats().get(ToolStats.MINING_SPEED);
+        emerald.addModifier(ModifierIds.emerald, 1);
+        helper.assertTrue(emerald.getStats().getInt(ToolStats.DURABILITY) == Math.round(emeraldBaseDurability * 1.5F),
+            "Emerald must multiply base durability by 1.5");
+        assertFloatEquals(helper, 1.25F, emerald.getMultiplier(ToolStats.ATTACK_DAMAGE), 0.0001F,
+            "Emerald must store a 1.25 multiplier for conditional attack bonuses");
+        assertFloatEquals(helper, 1.25F, emerald.getMultiplier(ToolStats.MINING_SPEED), 0.0001F,
+            "Emerald must store a 1.25 multiplier for conditional mining bonuses");
+        assertFloatEquals(helper, emeraldBaseAttack, emerald.getStats().get(ToolStats.ATTACK_DAMAGE), 0.0001F,
+            "Conditional attack multiplication must not change base attack damage");
+        assertFloatEquals(helper, emeraldBaseMining, emerald.getStats().get(ToolStats.MINING_SPEED), 0.0001F,
+            "Conditional mining multiplication must not change base mining speed");
+
+        ToolStack vintage = ToolStack.from(buildIronPickaxe());
+        float vintageBaseMining = vintage.getStats().get(ToolStats.MINING_SPEED);
+        vintage.addModifier(ModifierIds.vintage, 1);
+        assertFloatEquals(helper, vintageBaseMining * 0.9F, vintage.getStats().get(ToolStats.MINING_SPEED), 0.0001F,
+            "Vintage must apply multiply-all semantics to mining speed");
+
+        var enchantments = helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        ToolStack silky = ToolStack.from(buildIronPickaxe());
+        silky.addModifier(ModifierIds.silky, 1);
+        helper.assertTrue(TinkerTools.pickaxe.get().getEnchantmentLevel(
+                silky.createStack(), enchantments.getOrThrow(Enchantments.SILK_TOUCH)) == 1,
+            "Silky must expose virtual Silk Touch I through the restored enchantment module");
+
+        ToolStack lucky = ToolStack.from(buildIronPickaxe());
+        lucky.addModifier(ModifierIds.luck, 3);
+        helper.assertTrue(TinkerTools.pickaxe.get().getEnchantmentLevel(
+                lucky.createStack(), enchantments.getOrThrow(Enchantments.FORTUNE)) == 3,
+            "Luck III must expose virtual Fortune III through the restored enchantment module");
+
+        ToolStack overlord = ToolStack.from(buildIronPickaxe());
+        int overlordBaseDurability = overlord.getStats().getInt(ToolStats.DURABILITY);
+        overlord.addModifier(ModifierIds.overlord, 1);
+        assertFloatEquals(helper, overlordBaseDurability * 0.1F,
+            overlord.getStats().get(OverslimeModule.OVERSLIME_STAT), 0.51F,
+            "Overlord must copy ten percent of pre-penalty durability into overslime capacity");
+
+        ToolStack writable = ToolStack.from(buildIronPickaxe());
+        int freeUpgrades = writable.getFreeSlots(SlotType.UPGRADE);
+        writable.addModifier(ModifierIds.writable, 1);
+        helper.assertTrue(writable.getFreeSlots(SlotType.UPGRADE) == freeUpgrades + 1,
+            "Writable must grant one upgrade slot through modifier_slot");
+
+        ToolStack rebalancedUpgrade = ToolStack.from(buildIronPickaxe());
+        int rebalancedUpgradeBase = rebalancedUpgrade.getFreeSlots(SlotType.UPGRADE);
+        rebalancedUpgrade.getPersistentData().putString(
+            ModifierIds.rebalanced.getLocation(), SlotType.UPGRADE.getName());
+        rebalancedUpgrade.addModifier(ModifierIds.rebalanced, 1);
+        helper.assertTrue(rebalancedUpgrade.getFreeSlots(SlotType.UPGRADE) == rebalancedUpgradeBase + 1,
+            "Rebalanced must grant the slot type selected in persistent data");
+
+        ToolStack rebalancedAbility = ToolStack.from(buildIronPickaxe());
+        int rebalancedAbilityBase = rebalancedAbility.getFreeSlots(SlotType.ABILITY);
+        int rebalancedAbilityUpgrades = rebalancedAbility.getFreeSlots(SlotType.UPGRADE);
+        rebalancedAbility.getPersistentData().putString(
+            ModifierIds.rebalanced.getLocation(), SlotType.ABILITY.getName());
+        rebalancedAbility.addModifier(ModifierIds.rebalanced, 1);
+        helper.assertTrue(rebalancedAbility.getFreeSlots(SlotType.ABILITY) == rebalancedAbilityBase + 1,
+            "Rebalanced must grant one selected ability slot");
+        helper.assertTrue(rebalancedAbility.getFreeSlots(SlotType.UPGRADE) == rebalancedAbilityUpgrades - 1,
+            "Rebalanced ability selection must consume one upgrade slot on non-ancient tools");
+
+        ToolStack volatileData = ToolStack.from(buildIronPickaxe());
+        volatileData.addModifier(ModifierIds.expanded, 2);
+        volatileData.addModifier(ModifierIds.experienced, 2);
+        helper.assertTrue(volatileData.getVolatileData().getInt(IModifiable.EXPANDED) == 2,
+            "Expanded II must preserve level-scaled volatile integer data");
+        assertFloatEquals(helper, 1.0F, volatileData.getVolatileData().getFloat(ModifierEvents.EXPERIENCE), 0.0001F,
+            "Experienced II must preserve level-scaled volatile float data");
+
+        ToolStack offhanded = ToolStack.from(buildIronPickaxe());
+        offhanded.addModifier(ModifierIds.offhanded, 2);
+        helper.assertTrue(offhanded.getVolatileData().getBoolean(IModifiable.DEFER_OFFHAND),
+            "Offhanded must set the defer-offhand volatile flag");
+        helper.assertTrue(offhanded.getVolatileData().getBoolean(IModifiable.NO_INTERACTION),
+            "Offhanded II must set its level-conditioned no-interaction flag");
+
+        ToolStack pockets = ToolStack.from(buildIronPickaxe());
+        pockets.addModifier(ModifierIds.pockets, 2);
+        helper.assertTrue(pockets.getModifiers().getLevel(ModifierIds.pocket) == 12,
+            "Pockets II must scale its nested pocket trait to level 12");
+
+        ToolStack tank = ToolStack.from(buildIronPickaxe());
+        tank.addModifier(ModifierIds.tank, 3);
+        helper.assertTrue(tank.getModifiers().getLevel(TinkerModifiers.tankHandler.getModifierId()) == 1,
+            "Tank must keep its nested tank handler trait fixed at level one");
+
+        ToolStack invalidUnbreakable = ToolStack.from(buildIronPickaxe());
+        invalidUnbreakable.addModifier(ModifierIds.unbreakable, 1);
+        helper.assertTrue(invalidUnbreakable.tryValidate() != null,
+            "Unbreakable must reject a tool without Netherite I and Reinforced V");
+
+        ToolStack validUnbreakable = ToolStack.from(buildIronPickaxe());
+        validUnbreakable.addModifier(ModifierIds.netherite, 1);
+        validUnbreakable.addModifier(ModifierIds.reinforced, 5);
+        validUnbreakable.addModifier(ModifierIds.unbreakable, 1);
+        helper.assertTrue(validUnbreakable.tryValidate() == null,
+            "Unbreakable must validate when its complete upstream prerequisites are present; error="
+                + validUnbreakable.tryValidate());
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void modifiableToolsBreakWithoutBeingDeletedAndRepair(GameTestHelper helper) {
+        List<ItemStack> tools = BuiltInRegistries.ITEM.stream()
+            .filter(item -> item instanceof IModifiable)
+            .map(item -> {
+                IModifiable modifiable = (IModifiable)item;
+                ItemStack stack = ToolBuildHandler.createSingleMaterial(
+                    modifiable, MaterialVariant.of(MaterialRegistry.getMaterial(MaterialIds.iron)));
+                return stack.isEmpty()
+                    ? ToolBuildHandler.buildItemFromMaterials(modifiable, MaterialNBT.EMPTY)
+                    : stack;
+            })
+            .filter(stack -> ToolStack.from(stack).getStats().getInt(ToolStats.DURABILITY) > 1)
+            .toList();
+        helper.assertTrue(tools.size() >= 35,
+            "The break contract must cover every damageable registered tool and armor item; count=" + tools.size());
+
+        for (ItemStack stack : tools) {
+            Item originalItem = stack.getItem();
+            ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(originalItem);
+            ToolStack tool = ToolStack.from(stack);
+            int durability = tool.getStats().getInt(ToolStats.DURABILITY);
+            helper.assertTrue(durability > 1, "Tested modifiable item must have positive durability; item=" + itemId);
+            boolean broke = false;
+            for (int attempt = 0; attempt < durability + 32 && !tool.isBroken(); attempt++) {
+                broke |= ToolDamageUtil.damage(tool, durability, null, stack);
+            }
+            helper.assertTrue(broke && tool.isBroken(),
+                "Repeated full-durability damage must eventually break the modifiable item; item=" + itemId
+                    + ", damage=" + tool.getDamage() + ", durability=" + durability
+                    + ", unbreakable=" + tool.isUnbreakable() + ", modifiers=" + tool.getModifierList());
+            helper.assertTrue(stack.getCount() == 1 && stack.getItem() == originalItem,
+                "A broken TConstruct item must remain in its stack instead of being deleted; item=" + itemId + ", stack=" + stack);
+            helper.assertTrue(tool.isBroken() && tool.getDamage() == durability,
+                "Broken state and full damage must persist on the tool; item=" + itemId
+                    + ", damage=" + tool.getDamage() + ", durability=" + durability);
+            helper.assertTrue(ToolDamageUtil.getFakeMaxDamage(stack) == durability + 1,
+                "Broken tools must expose fake max damage one above durability to prevent vanilla deletion; item=" + itemId);
+            helper.assertTrue(!ToolDamageUtil.damage(tool, 1, null, stack),
+                "Further damage must be ignored while the tool is broken; item=" + itemId);
+
+            ToolDamageUtil.repair(tool, 1);
+            helper.assertTrue(!tool.isBroken() && tool.getDamage() == durability - 1,
+                "Repairing one durability must clear broken state without replacing the item; item=" + itemId);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void crystalshotHonorsPhysicalInfinityLikeOriginal(GameTestHelper helper) {
+        ItemStack plainBow = ToolBuildHandler.buildItemFromMaterials(TinkerTools.longbow.get(), MaterialNBT.builder()
+            .add(MaterialIds.wood).add(MaterialIds.wood).add(MaterialIds.wood).add(MaterialIds.string).build());
+        Player player = helper.makeMockPlayer(GameType.DEFAULT_MODE);
+        ItemStack ammo = CrystalshotItem.withVariant("quartz", 1);
+        helper.assertTrue(!TinkerTools.crystalshotItem.get().isInfinite(ammo, plainBow, player),
+            "Crystalshot must be consumed by a launcher without Infinity");
+
+        ItemStack enchantedBow = plainBow.copy();
+        var infinity = helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.INFINITY);
+        EnchantmentHelper.updateEnchantments(enchantedBow, mutable -> mutable.set(infinity, 1));
+        helper.assertTrue(enchantedBow.getEnchantmentLevel(infinity) == 1,
+            "Test launcher must contain physical Infinity I");
+        helper.assertTrue(TinkerTools.crystalshotItem.get().isInfinite(ammo, enchantedBow, player),
+            "Crystalshot ammo must honor physical Infinity exactly like the original item");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void dragonScaleKeepsUpstreamExplosionImmunity(GameTestHelper helper) {
+        ItemStack scale = new ItemStack(TinkerModifiers.dragonScale.get());
+        helper.assertTrue(!scale.canBeHurtBy(helper.getLevel().damageSources().explosion(null)),
+            "Dragon scale item entities must remain immune to explosions");
+        helper.assertTrue(scale.canBeHurtBy(helper.getLevel().damageSources().generic()),
+            "Dragon scale item entities must still take ordinary item damage");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void specialAbilityEffectsCannotBeRemovedByMilk(GameTestHelper helper) {
+        MobEffectInstance cooldown = new MobEffectInstance(
+            TinkerEffects.holder(TinkerModifiers.teleportCooldownEffect));
+        MobEffectInstance helmetCharging = new MobEffectInstance(
+            TinkerEffects.holder(TinkerModifiers.helmetCharging));
+        helper.assertTrue(cooldown.getCures().isEmpty(),
+            "Special ability cooldown effects must keep the original no-milk contract");
+        helper.assertTrue(helmetCharging.getCures().isEmpty(),
+            "Helmet charging must not be interrupted by drinking milk");
+        helper.assertTrue(TConstrictGameTests.class.getClassLoader().getResource(
+                "assets/tconstruct/textures/mob_effect/helmet_charging_bar.png") != null,
+            "Helmet charging progress texture must be packaged");
         helper.succeed();
     }
 
@@ -509,6 +957,47 @@ public final class TConstrictGameTests {
 
         helper.runAfterDelay(2, () -> {
             assertRealHeatingStructure(helper, smeltery, smelteryController, "Smeltery");
+
+            var structure = smeltery.getStructure();
+            smeltery.setStructureSize(
+                structure.getMinPos(),
+                structure.getMaxPos().offset(1, 0, 0),
+                structure.getTanks());
+            MeltingModuleInventory inventory = smeltery.getMeltingInventory();
+            helper.assertTrue(inventory.getSlots() >= 2, "Expanded smeltery layout must expose its first two melting slots");
+            inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
+            inventory.setStackInSlot(1, new ItemStack(Items.GOLD_INGOT));
+            smeltery.getTank().fill(new FluidStack(TinkerFluids.moltenIron.get(), 90), FluidAction.EXECUTE);
+
+            var player = helper.makeMockPlayer(GameType.DEFAULT_MODE);
+            HeatingStructureContainerMenu menu = (HeatingStructureContainerMenu) smeltery.createMenu(12, player.getInventory(), player);
+            helper.assertTrue(menu.getSideInventory().slots.get(0).getItem().is(Items.IRON_INGOT),
+                "First side-inventory slot must expose melting slot 0 instead of a bucket slot");
+            helper.assertTrue(menu.getSideInventory().slots.get(1).getItem().is(Items.GOLD_INGOT),
+                "Second side-inventory slot must expose melting slot 1 instead of a bucket slot");
+            helper.assertTrue(menu.slots.get(2).getItem().is(Items.IRON_INGOT) && menu.slots.get(3).getItem().is(Items.GOLD_INGOT),
+                "Main heating menu must map melting slots after its two bucket slots");
+
+            CompoundTag updateTag = smeltery.getUpdateTag(level.registryAccess());
+            SmelteryBlockEntity clientCopy = new SmelteryBlockEntity(smelteryController, smeltery.getBlockState());
+            clientCopy.setLevel(level);
+            clientCopy.loadWithComponents(updateTag, level.registryAccess());
+            helper.assertTrue(clientCopy.getStructure() != null
+                    && clientCopy.getStructure().getMinPos().equals(structure.getMinPos())
+                    && clientCopy.getStructure().getMaxPos().offset(-1, 0, 0).equals(structure.getMaxPos())
+                    && clientCopy.getStructure().getTanks().equals(structure.getTanks()),
+                "Initial 1.21 update tag must restore client render bounds and fuel tank positions; structure="
+                    + clientCopy.getStructure() + ", tag=" + updateTag);
+            helper.assertTrue(clientCopy.getMeltingInventory().getSlots() >= 2
+                    && clientCopy.getMeltingInventory().getStackInSlot(0).is(Items.IRON_INGOT)
+                    && clientCopy.getMeltingInventory().getStackInSlot(1).is(Items.GOLD_INGOT),
+                "Initial structure update must size the client melting inventory before loading its first two items; slots="
+                    + clientCopy.getMeltingInventory().getSlots() + ", first="
+                    + clientCopy.getMeltingInventory().getStackInSlot(0) + ", second="
+                    + clientCopy.getMeltingInventory().getStackInSlot(1) + ", tag=" + updateTag);
+            helper.assertTrue(clientCopy.getTank().getFluidInTank(0).is(TinkerFluids.moltenIron.get())
+                    && clientCopy.getTank().getFluidInTank(0).getAmount() == 90,
+                "Initial structure update must size the client tank before loading its fluids");
             helper.succeed();
         });
     }
@@ -784,9 +1273,9 @@ public final class TConstrictGameTests {
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
     public static void slotPositionHelperMovesFinalSlotCoordinates(GameTestHelper helper) {
         Slot slot = new Slot(new net.minecraft.world.SimpleContainer(1), 0, 1, 2);
-        SlotPositionHelper.setSlotPosition(slot, 41, 59);
-        helper.assertTrue(slot.x == 41 && slot.y == 59,
-            "GUI slot helper must update the real slot hitbox coordinates after 1.21 final-field changes; x="
+        WrapperSlot positioned = new WrapperSlot(slot, 41, 59);
+        helper.assertTrue(positioned.x == 41 && positioned.y == 59 && positioned.getSlotIndex() == slot.getSlotIndex(),
+            "GUI slot wrapper must expose final hitbox coordinates after 1.21 final-field changes; x="
                 + slot.x + ", y=" + slot.y);
         helper.succeed();
     }
@@ -2015,13 +2504,14 @@ public final class TConstrictGameTests {
         ServerLevel level = helper.getLevel();
         BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
         level.setBlock(pos, TinkerTables.tinkerStation.get().defaultBlockState(), Block.UPDATE_ALL);
+        ResourceLocation recipeId = ResourceLocation.fromNamespaceAndPath("tconstruct", "tools/modifiers/upgrade/diamond");
 
         TinkerStationBlockEntity station = (TinkerStationBlockEntity) level.getBlockEntity(pos);
         helper.assertTrue(station != null, "Tinker station must create a block entity for modifier application");
         helper.assertTrue(new ItemStack(Items.DIAMOND).is(Tags.Items.GEMS_DIAMOND),
             "minecraft:diamond must be in " + Tags.Items.GEMS_DIAMOND.location() + " for the diamond modifier recipe");
         helper.assertTrue(level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.TINKER_STATION.get()).stream()
-                .anyMatch(holder -> holder.id().equals(ResourceLocation.fromNamespaceAndPath("tconstruct", "tools/modifiers/upgrade/diamond"))),
+                .anyMatch(holder -> holder.id().equals(recipeId)),
             "Upstream diamond modifier recipe must be loaded");
 
         ItemStack dagger = ToolBuildHandler.buildItemFromMaterials(TinkerTools.dagger.get(), MaterialNBT.builder()
@@ -2040,12 +2530,20 @@ public final class TConstrictGameTests {
         var player = helper.makeMockPlayer(GameType.DEFAULT_MODE);
         ItemStack result = station.getCraftingResult().calcResult(player);
         helper.assertTrue(result.is(TinkerTools.dagger.get()), "Diamond modifier recipe must return the modified dagger; result=" + result);
+        helper.assertTrue(recipeId.equals(station.getLastRecipeId()),
+            "Tinker station must retain the real recipe ID for client preview synchronization; recipe=" + station.getLastRecipeId());
         ToolStack after = ToolStack.from(result);
         helper.assertTrue(after.getUpgrades().getLevel(ModifierIds.diamond) == 1,
             "Diamond modifier must be stored as a level 1 upgrade; upgrades=" + after.getUpgrades());
         helper.assertTrue(after.getFreeSlots(SlotType.UPGRADE) == before.getFreeSlots(SlotType.UPGRADE) - 1,
             "Diamond modifier must consume one upgrade slot; before=" + before.getFreeSlots(SlotType.UPGRADE)
                 + ", after=" + after.getFreeSlots(SlotType.UPGRADE));
+        helper.assertTrue(after.getStats().getInt(ToolStats.DURABILITY) == before.getStats().getInt(ToolStats.DURABILITY) + 500,
+            "Diamond modifier must rebuild durability; before=" + before.getStats().getInt(ToolStats.DURABILITY)
+                + ", after=" + after.getStats().getInt(ToolStats.DURABILITY));
+        helper.assertTrue(Math.abs(after.getStats().get(ToolStats.ATTACK_DAMAGE) - before.getStats().get(ToolStats.ATTACK_DAMAGE) - 0.5f) < 0.0001f,
+            "Diamond modifier must rebuild attack damage; before=" + before.getStats().get(ToolStats.ATTACK_DAMAGE)
+                + ", after=" + after.getStats().get(ToolStats.ATTACK_DAMAGE));
         helper.assertTrue(after.tryValidate() == null, "Diamond-modified dagger must validate; error=" + after.tryValidate());
 
         station.getCraftingResult().craftResult(player, result.copy(), result.getCount());
@@ -2053,6 +2551,106 @@ public final class TConstrictGameTests {
             "Tinker station must consume the diamond input after applying the modifier");
         helper.assertTrue(station.getItem(TinkerStationBlockEntity.TINKER_SLOT).isEmpty(),
             "Tinker station must consume the original tool stack when the modified result is taken");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    public static void tinkerStationAppliesIncrementalHasteModifier(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(pos, TinkerTables.tinkersAnvil.get().defaultBlockState(), Block.UPDATE_ALL);
+        ResourceLocation recipeId = ResourceLocation.fromNamespaceAndPath("tconstruct", "tools/modifiers/upgrade/haste_from_dust");
+
+        TinkerStationBlockEntity station = (TinkerStationBlockEntity) level.getBlockEntity(pos);
+        helper.assertTrue(station != null, "Tinkers' anvil must create a block entity for incremental modifiers");
+        helper.assertTrue(level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.TINKER_STATION.get()).stream()
+                .anyMatch(holder -> holder.id().equals(recipeId)),
+            "Upstream redstone haste recipe must be loaded");
+
+        ToolStack before = ToolStack.from(buildIronPickaxe());
+        int freeSlots = before.getFreeSlots(SlotType.UPGRADE);
+        station.setItem(TinkerStationBlockEntity.TINKER_SLOT, before.createStack());
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, new ItemStack(Items.REDSTONE, 5));
+
+        var player = helper.makeMockPlayer(GameType.DEFAULT_MODE);
+        ItemStack result = station.getCraftingResult().calcResult(player);
+        helper.assertTrue(result.is(TinkerTools.pickaxe.get()), "Partial haste recipe must preview the modified pickaxe; result=" + result);
+        helper.assertTrue(recipeId.equals(station.getLastRecipeId()),
+            "Incremental modifier preview must retain the real recipe ID; recipe=" + station.getLastRecipeId());
+
+        ToolStack after = ToolStack.from(result);
+        ModifierEntry haste = after.getUpgrades().getEntry(ModifierIds.haste);
+        helper.assertTrue(haste.getAmount(0) == 5 && haste.getNeeded() == 45,
+            "Five redstone dust must produce 5/45 haste progress; entry=" + haste);
+        helper.assertTrue(after.getFreeSlots(SlotType.UPGRADE) == freeSlots - 1,
+            "The first partial haste level must consume one upgrade slot; before=" + freeSlots
+                + ", after=" + after.getFreeSlots(SlotType.UPGRADE));
+        helper.assertTrue(after.tryValidate() == null, "Partially upgraded pickaxe must validate; error=" + after.tryValidate());
+
+        station.getCraftingResult().craftResult(player, result.copy(), result.getCount());
+        helper.assertTrue(station.getItem(TinkerStationBlockEntity.INPUT_SLOT).isEmpty(),
+            "Incremental modifier craft must consume exactly the redstone represented in the result");
+        helper.assertTrue(station.getItem(TinkerStationBlockEntity.TINKER_SLOT).isEmpty(),
+            "Incremental modifier craft must consume the input tool when the preview is taken");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    public static void tinkerStationRejectsDuplicateDiamondModifier(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(pos, TinkerTables.tinkersAnvil.get().defaultBlockState(), Block.UPDATE_ALL);
+        ResourceLocation recipeId = ResourceLocation.fromNamespaceAndPath("tconstruct", "tools/modifiers/upgrade/diamond");
+
+        TinkerStationBlockEntity station = (TinkerStationBlockEntity) level.getBlockEntity(pos);
+        helper.assertTrue(station != null, "Tinkers' anvil must create a block entity for modifier validation");
+        ToolStack dagger = ToolStack.from(ToolBuildHandler.buildItemFromMaterials(TinkerTools.dagger.get(), MaterialNBT.builder()
+            .add(MaterialIds.flint)
+            .add(MaterialIds.wood)
+            .build()));
+        dagger.addModifier(ModifierIds.diamond, 1);
+
+        station.setItem(TinkerStationBlockEntity.TINKER_SLOT, dagger.createStack());
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, new ItemStack(Items.DIAMOND));
+        ItemStack result = station.getCraftingResult().calcResult(helper.makeMockPlayer(GameType.DEFAULT_MODE));
+
+        helper.assertTrue(result.isEmpty(), "Diamond modifier must reject a second application; result=" + result);
+        helper.assertTrue(station.getCurrentError() != null, "Duplicate modifier rejection must provide a UI error");
+        helper.assertTrue(recipeId.equals(station.getLastRecipeId()),
+            "Rejected matching recipes must still retain their real ID for client-side error state; recipe=" + station.getLastRecipeId());
+        helper.assertTrue(station.getItem(TinkerStationBlockEntity.TINKER_SLOT).is(TinkerTools.dagger.get()),
+            "Rejected duplicate modifier must not consume the tool");
+        helper.assertTrue(station.getItem(TinkerStationBlockEntity.INPUT_SLOT).is(Items.DIAMOND),
+            "Rejected duplicate modifier must not consume the diamond");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    public static void tinkerStationRejectsModifierWithoutFreeSlot(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(pos, TinkerTables.tinkersAnvil.get().defaultBlockState(), Block.UPDATE_ALL);
+
+        TinkerStationBlockEntity station = (TinkerStationBlockEntity) level.getBlockEntity(pos);
+        helper.assertTrue(station != null, "Tinkers' anvil must create a block entity for slot validation");
+        ToolStack dagger = ToolStack.from(ToolBuildHandler.buildItemFromMaterials(TinkerTools.dagger.get(), MaterialNBT.builder()
+            .add(MaterialIds.flint)
+            .add(MaterialIds.wood)
+            .build()));
+        dagger.getPersistentData().setSlots(SlotType.UPGRADE, -dagger.getVolatileData().getSlots(SlotType.UPGRADE));
+        helper.assertTrue(dagger.getFreeSlots(SlotType.UPGRADE) == 0,
+            "Test dagger must have no free upgrade slots; slots=" + dagger.getFreeSlots(SlotType.UPGRADE));
+
+        station.setItem(TinkerStationBlockEntity.TINKER_SLOT, dagger.createStack());
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, new ItemStack(Items.DIAMOND));
+        ItemStack result = station.getCraftingResult().calcResult(helper.makeMockPlayer(GameType.DEFAULT_MODE));
+
+        helper.assertTrue(result.isEmpty(), "Modifier recipe must reject a tool without a free upgrade slot; result=" + result);
+        helper.assertTrue(station.getCurrentError() != null, "Missing upgrade slot must produce a UI error");
+        helper.assertTrue(station.getItem(TinkerStationBlockEntity.TINKER_SLOT).is(TinkerTools.dagger.get()),
+            "Failed slot validation must not consume the tool");
+        helper.assertTrue(station.getItem(TinkerStationBlockEntity.INPUT_SLOT).is(Items.DIAMOND),
+            "Failed slot validation must not consume the modifier input");
         helper.succeed();
     }
 
@@ -3043,7 +3641,7 @@ public final class TConstrictGameTests {
         BlockPos eflnPos = helper.absolutePos(new BlockPos(1, 2, 1));
         BlockPos glowPos = helper.absolutePos(new BlockPos(3, 2, 1));
         BlockPos flintPos = helper.absolutePos(new BlockPos(5, 2, 1));
-        BlockPos quartzPos = helper.absolutePos(new BlockPos(7, 2, 1));
+        BlockPos quartzPos = helper.absolutePos(new BlockPos(1, 2, 4));
 
         placeLoadedDispenser(helper, level, eflnPos, new ItemStack(TinkerGadgets.efln.get(), 2));
         placeLoadedDispenser(helper, level, glowPos, new ItemStack(TinkerGadgets.glowBall.get(), 2));
@@ -3060,41 +3658,39 @@ public final class TConstrictGameTests {
         dispenseLoadedDispenser(level, flintPos);
         dispenseLoadedDispenser(level, quartzPos);
 
-        helper.runAfterDelay(2, () -> {
-            List<EFLNEntity> eflns = level.getEntitiesOfClass(EFLNEntity.class, new AABB(eflnPos).inflate(6));
-            List<GlowballEntity> glowballs = level.getEntitiesOfClass(GlowballEntity.class, new AABB(glowPos).inflate(6));
-            List<FlintShurikenEntity> flints = level.getEntitiesOfClass(FlintShurikenEntity.class, new AABB(flintPos).inflate(6));
-            List<QuartzShurikenEntity> quartzes = level.getEntitiesOfClass(QuartzShurikenEntity.class, new AABB(quartzPos).inflate(6));
+        List<EFLNEntity> eflns = level.getEntitiesOfClass(EFLNEntity.class, new AABB(eflnPos).inflate(6));
+        List<GlowballEntity> glowballs = level.getEntitiesOfClass(GlowballEntity.class, new AABB(glowPos).inflate(6));
+        List<FlintShurikenEntity> flints = level.getEntitiesOfClass(FlintShurikenEntity.class, new AABB(flintPos).inflate(6));
+        List<QuartzShurikenEntity> quartzes = level.getEntitiesOfClass(QuartzShurikenEntity.class, new AABB(quartzPos).inflate(6));
 
-            helper.assertTrue(eflns.size() == eflnBefore + 1,
-                "Dispenser must launch one EFLN projectile through registered behavior; before=" + eflnBefore + ", after=" + eflns.size());
-            helper.assertTrue(glowballs.size() == glowBefore + 1,
-                "Dispenser must launch one glow ball projectile through registered behavior; before=" + glowBefore + ", after=" + glowballs.size());
-            helper.assertTrue(flints.size() == flintBefore + 1,
-                "Dispenser must launch one flint shuriken projectile through registered behavior; before=" + flintBefore + ", after=" + flints.size());
-            helper.assertTrue(quartzes.size() == quartzBefore + 1,
-                "Dispenser must launch one quartz shuriken projectile through registered behavior; before=" + quartzBefore + ", after=" + quartzes.size());
+        helper.assertTrue(eflns.size() == eflnBefore + 1,
+            "Dispenser must launch one EFLN projectile through registered behavior; before=" + eflnBefore + ", after=" + eflns.size());
+        helper.assertTrue(glowballs.size() == glowBefore + 1,
+            "Dispenser must launch one glow ball projectile through registered behavior; before=" + glowBefore + ", after=" + glowballs.size());
+        helper.assertTrue(flints.size() == flintBefore + 1,
+            "Dispenser must launch one flint shuriken projectile through registered behavior; before=" + flintBefore + ", after=" + flints.size());
+        helper.assertTrue(quartzes.size() == quartzBefore + 1,
+            "Dispenser must launch one quartz shuriken projectile through registered behavior; before=" + quartzBefore + ", after=" + quartzes.size());
 
-            EFLNEntity efln = eflns.get(eflns.size() - 1);
-            GlowballEntity glowball = glowballs.get(glowballs.size() - 1);
-            FlintShurikenEntity flint = flints.get(flints.size() - 1);
-            QuartzShurikenEntity quartz = quartzes.get(quartzes.size() - 1);
+        EFLNEntity efln = eflns.get(eflns.size() - 1);
+        GlowballEntity glowball = glowballs.get(glowballs.size() - 1);
+        FlintShurikenEntity flint = flints.get(flints.size() - 1);
+        QuartzShurikenEntity quartz = quartzes.get(quartzes.size() - 1);
 
-            helper.assertTrue(efln.getOwner() == null && efln.getItem().is(TinkerGadgets.efln.get()),
-                "Dispensed EFLN must carry its item stack and have no player owner; owner=" + efln.getOwner() + ", item=" + efln.getItem());
-            helper.assertTrue(glowball.getOwner() == null && glowball.getItem().is(TinkerGadgets.glowBall.get()),
-                "Dispensed glow ball must carry its item stack and have no player owner; owner=" + glowball.getOwner() + ", item=" + glowball.getItem());
-            helper.assertTrue(flint.getOwner() == null && flint.getItem().is(TinkerGadgets.flintShuriken.get()) && flint.getDamage() == 3.0F && flint.getKnockback() == 0.6F,
-                "Dispensed flint shuriken must keep item/damage/knockback definitions; item=" + flint.getItem() + ", damage=" + flint.getDamage() + ", knockback=" + flint.getKnockback());
-            helper.assertTrue(quartz.getOwner() == null && quartz.getItem().is(TinkerGadgets.quartzShuriken.get()) && quartz.getDamage() == 5.0F && quartz.getKnockback() == 0.4F,
-                "Dispensed quartz shuriken must keep item/damage/knockback definitions; item=" + quartz.getItem() + ", damage=" + quartz.getDamage() + ", knockback=" + quartz.getKnockback());
+        helper.assertTrue(efln.getOwner() == null && efln.getItem().is(TinkerGadgets.efln.get()),
+            "Dispensed EFLN must carry its item stack and have no player owner; owner=" + efln.getOwner() + ", item=" + efln.getItem());
+        helper.assertTrue(glowball.getOwner() == null && glowball.getItem().is(TinkerGadgets.glowBall.get()),
+            "Dispensed glow ball must carry its item stack and have no player owner; owner=" + glowball.getOwner() + ", item=" + glowball.getItem());
+        helper.assertTrue(flint.getOwner() == null && flint.getItem().is(TinkerGadgets.flintShuriken.get()) && flint.getDamage() == 3.0F && flint.getKnockback() == 0.6F,
+            "Dispensed flint shuriken must keep item/damage/knockback definitions; item=" + flint.getItem() + ", damage=" + flint.getDamage() + ", knockback=" + flint.getKnockback());
+        helper.assertTrue(quartz.getOwner() == null && quartz.getItem().is(TinkerGadgets.quartzShuriken.get()) && quartz.getDamage() == 5.0F && quartz.getKnockback() == 0.4F,
+            "Dispensed quartz shuriken must keep item/damage/knockback definitions; item=" + quartz.getItem() + ", damage=" + quartz.getDamage() + ", knockback=" + quartz.getKnockback());
 
-            assertDispenserSlotCount(helper, level, eflnPos, 1, "EFLN dispenser");
-            assertDispenserSlotCount(helper, level, glowPos, 1, "Glow ball dispenser");
-            assertDispenserSlotCount(helper, level, flintPos, 1, "Flint shuriken dispenser");
-            assertDispenserSlotCount(helper, level, quartzPos, 1, "Quartz shuriken dispenser");
-            helper.succeed();
-        });
+        assertDispenserSlotCount(helper, level, eflnPos, 1, "EFLN dispenser");
+        assertDispenserSlotCount(helper, level, glowPos, 1, "Glow ball dispenser");
+        assertDispenserSlotCount(helper, level, flintPos, 1, "Flint shuriken dispenser");
+        assertDispenserSlotCount(helper, level, quartzPos, 1, "Quartz shuriken dispenser");
+        helper.succeed();
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 100)
@@ -3883,6 +4479,17 @@ public final class TConstrictGameTests {
         int filled = table.getTank().fill(new FluidStack(TinkerFluids.moltenIron.get(), 90), FluidAction.EXECUTE);
         helper.assertTrue(filled == 90, "Casting table must accept exactly one ingot of molten iron; filled=" + filled
             + ", capacity=" + table.getTank().getTankCapacity(0) + ", fluid=" + table.getTank().getFluidInTank(0));
+        CompoundTag castingSync = table.getUpdateTag(level.registryAccess());
+        helper.assertTrue("tconstruct:smeltery/casting/metal/iron/ingot_gold_cast".equals(castingSync.getString("recipe")),
+            "Casting table must synchronize the exact active recipe for client-side output rendering; tag=" + castingSync);
+        CastingBlockEntity clientCopy = new CastingBlockEntity.Table(tablePos, table.getBlockState());
+        clientCopy.setLevel(level);
+        clientCopy.loadWithComponents(castingSync, level.registryAccess());
+        helper.assertTrue(clientCopy.getItem(CastingBlockEntity.INPUT).is(TinkerSmeltery.ingotCast.get()),
+            "Casting table update tag must preserve the visible cast after the block-state update; input="
+                + clientCopy.getItem(CastingBlockEntity.INPUT) + ", tag=" + castingSync);
+        helper.assertTrue(table.getRecipeOutput().is(Items.IRON_INGOT),
+            "Active iron ingot casting recipe must expose its own output model instead of a generic placeholder; output=" + table.getRecipeOutput());
 
         helper.runAfterDelay(70, () -> {
             ItemStack cast = table.getItem(CastingBlockEntity.INPUT);
@@ -3902,6 +4509,10 @@ public final class TConstrictGameTests {
 
         CastingBlockEntity table = (CastingBlockEntity) level.getBlockEntity(tablePos);
         helper.assertTrue(table != null, "Manual casting table test must create a casting block entity");
+        IItemHandler tableItems = level.getCapability(
+            Capabilities.ItemHandler.BLOCK, tablePos, level.getBlockState(tablePos), table, null);
+        helper.assertTrue(tableItems != null && tableItems.getSlots() == 2,
+            "Casting table must expose both item slots for client inventory synchronization; capability=" + tableItems);
         helper.assertTrue(level.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("tconstruct", "smeltery/casting/metal/iron/ingot_gold_cast")).isPresent(),
             "Manual casting table test requires the iron ingot gold-cast recipe to be loaded");
         helper.assertTrue(TinkerItemDisplays.CASTING_TABLE.isModded()

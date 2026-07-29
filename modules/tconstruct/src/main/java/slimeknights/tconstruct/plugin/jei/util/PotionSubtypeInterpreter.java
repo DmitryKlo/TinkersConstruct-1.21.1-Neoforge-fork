@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Common logic for subtype interpreter between the fluid and item form of our potion. Based on a JEI class with the same name */
+@SuppressWarnings("removal")
 public interface PotionSubtypeInterpreter<T> extends IIngredientSubtypeInterpreter<T> {
   @Nullable
   CompoundTag getTag(T ingredient);

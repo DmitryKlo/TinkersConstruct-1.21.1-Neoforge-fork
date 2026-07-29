@@ -16,23 +16,31 @@ import slimeknights.mantle.data.JsonCodec;
 
 import javax.annotation.Nullable;
 import java.util.function.BiFunction;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /**
  * Recipe serializer that logs network exceptions before throwing them as otherwise the exceptions may be invisible
  * @param <T>  Recipe class
  */
 public interface LoggingRecipeSerializer<T extends Recipe<?>> extends RecipeSerializer<T> {
+  Map<Recipe<?>, JsonElement> DATAGEN_JSON = Collections.synchronizedMap(new IdentityHashMap<>());
+
   /** Wraps legacy JSON recipe parsing in the 1.21 codec entrypoint. */
   static <T extends Recipe<?>> MapCodec<T> codecFromJson(BiFunction<ResourceLocation, JsonObject, T> parser) {
     return MapCodec.assumeMapUnsafe(new JsonCodec<>() {
       @Override
       public T deserialize(JsonElement element, DynamicOps<?> ops) {
-        return parser.apply(Mantle.getResource("codec"), GsonHelper.convertToJsonObject(element, "recipe"));
+        T recipe = parser.apply(Mantle.getResource("codec"), GsonHelper.convertToJsonObject(element, "recipe"));
+        DATAGEN_JSON.put(recipe, element.deepCopy());
+        return recipe;
       }
 
       @Override
       public JsonElement serialize(T object, DynamicOps<?> ops) {
-        return new JsonObject();
+        JsonElement json = DATAGEN_JSON.get(object);
+        return json == null ? new JsonObject() : json.deepCopy();
       }
     });
   }

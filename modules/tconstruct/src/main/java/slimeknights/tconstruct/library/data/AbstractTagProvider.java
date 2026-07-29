@@ -186,6 +186,7 @@ public abstract class AbstractTagProvider<T> extends GenericDataProvider {
      * @param location The ID of the element to remove
      * @return The builder for chaining
      */
+    @SuppressWarnings("removal")
     public TagAppender<T> remove(ResourceLocation location) {
       internalBuilder.removeElement(location, modID);
       return this;
@@ -209,6 +210,7 @@ public abstract class AbstractTagProvider<T> extends GenericDataProvider {
      * @param tag The ID of the tag to remove
      * @return The builder for chaining
      */
+    @SuppressWarnings("removal")
     public TagAppender<T> remove(TagKey<T> tag) {
       internalBuilder.removeTag(tag.location(), modID);
       return this;

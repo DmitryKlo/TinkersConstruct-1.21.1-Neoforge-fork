@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "c": {
+      "type": "tconstruct:material_value",
+      "material": {
+        "type": "tconstruct:stat_type",
+        "stat_type": "tconstruct:shield_core"
+      },
+      "value": 1
+    },
+    "l": {
+      "tag": "c:leathers"
+    }
+  },
+  "pattern": [
+    "cl",
+    "lc"
+  ],
+  "result": {
+    "count": 1,
+    "id": "tconstruct:travelers_shield"
+  }
+}

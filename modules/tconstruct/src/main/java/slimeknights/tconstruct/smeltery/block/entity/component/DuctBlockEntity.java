@@ -1,6 +1,5 @@
 package slimeknights.tconstruct.smeltery.block.entity.component;
 
-import lombok.Getter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -35,7 +34,6 @@ public class DuctBlockEntity extends SmelteryFluidIO implements MenuProvider {
   private static final String TAG_ITEM = "item";
   private static final Component TITLE = TConstruct.makeTranslation("gui", "duct");
 
-  @Getter
   private final DuctItemHandler itemHandler = new DuctItemHandler(this);
 
   public DuctBlockEntity(BlockPos pos, BlockState state) {

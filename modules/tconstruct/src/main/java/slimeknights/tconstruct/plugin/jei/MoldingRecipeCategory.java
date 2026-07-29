@@ -28,6 +28,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** Recipe category for molding casts */
+@SuppressWarnings("removal")
 public class MoldingRecipeCategory implements IRecipeCategory<MoldingRecipe> {
   private static final ResourceLocation BACKGROUND_LOC = TConstruct.getResource("textures/gui/jei/casting.png");
   private static final Component TITLE = TConstruct.makeTranslation("jei", "molding.title");

@@ -36,6 +36,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** Shared base logic for the two casting recipe types */
+@SuppressWarnings("removal")
 public abstract class AbstractCastingCategory implements IRecipeCategory<IDisplayableCastingRecipe> {
   private static final String KEY_COOLING_TIME = TConstruct.makeTranslationKey("jei", "time");
   private static final String KEY_CAST_KEPT = TConstruct.makeTranslationKey("jei", "casting.cast_kept");

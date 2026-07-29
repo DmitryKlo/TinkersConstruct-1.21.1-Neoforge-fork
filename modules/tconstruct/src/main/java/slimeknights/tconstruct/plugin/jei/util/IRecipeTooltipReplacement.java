@@ -9,6 +9,7 @@ import java.util.List;
 /** @deprecated use {@link FluidTooltipCallback} for better handling of advanced tooltip information */
 @Deprecated(forRemoval = true)
 @FunctionalInterface
+@SuppressWarnings("removal")
 public interface IRecipeTooltipReplacement extends IRecipeSlotTooltipCallback {
   /** Tooltip replacement that keeps just the name and mod ID */
   IRecipeTooltipReplacement EMPTY = (slot, tooltip) -> {};

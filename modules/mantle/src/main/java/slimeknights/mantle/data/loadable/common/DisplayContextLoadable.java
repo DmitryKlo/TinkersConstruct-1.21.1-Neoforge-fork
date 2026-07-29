@@ -34,7 +34,9 @@ public enum DisplayContextLoadable implements ResourceLocationLoadable<ItemDispl
 
   @Override
   public ResourceLocation getKey(ItemDisplayContext object) {
-    return ResourceLocation.withDefaultNamespace(object.getSerializedName());
+    String serialized = object.getSerializedName();
+    ResourceLocation parsed = ResourceLocation.tryParse(serialized);
+    return parsed != null ? parsed : ResourceLocation.withDefaultNamespace(serialized);
   }
 
   @Override

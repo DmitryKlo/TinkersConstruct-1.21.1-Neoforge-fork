@@ -51,18 +51,23 @@ neoForge {
 }
 
 sourceSets.main.resources {
+    // The shared datagen task writes the 1.21-compatible resource set at the root.
+    // Include it in the TConstruct mod source set so runtime and datagen use the same files.
+    srcDir project(':').file('src/generated/resources')
     srcDir 'src/generated/resources'
-    srcDir rootProject.file('porting/upstream/tconstruct-1.20.1/src/main/resources')
-    srcDir rootProject.file('porting/upstream/tconstruct-1.20.1/src/generated/resources')
+    srcDir 'src/upstream/resources/main'
+    srcDir 'src/upstream/resources/generated'
     exclude '.cache'
     exclude 'pack.mcmeta'
     exclude 'META-INF/accesstransformer.cfg'
     exclude 'data/tconstruct/recipes/**'
+    // The pinned upstream resource tree is 1.20.1; its worldgen JSON uses registries and codecs removed in 1.21.1.
+    exclude 'data/tconstruct/worldgen/**'
 }
 
 tasks.named('processResources', ProcessResources).configure {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    def upstreamRoot = rootProject.file('porting/upstream/tconstruct-1.20.1').toPath()
+    def upstreamRoot = project.file('src/upstream/resources').toPath()
     exclude { details ->
         if (!details.file.toPath().startsWith(upstreamRoot)) {
             return false
@@ -71,6 +76,7 @@ tasks.named('processResources', ProcessResources).configure {
         return path == 'pack.mcmeta'
             || path == 'META-INF/accesstransformer.cfg'
             || path.startsWith('data/tconstruct/recipes/')
+            || path.startsWith('data/tconstruct/worldgen/')
             || path.startsWith('data/tconstruct/advancements/recipes/')
             || path == 'data/tconstruct/tinkering/modifiers/sticky.json'
             || path.startsWith('data/tconstruct/forge/')
@@ -100,6 +106,7 @@ tasks.named('processResources', ProcessResources).configure {
                 .replace('"type": "forge:item_exists"', '"type": "neoforge:item_exists"')
                 .replace('"type": "forge:true"', '"type": "neoforge:true"')
                 .replace('"type": "forge:conditional"', '"type": "neoforge:conditional"')
+                .replace('"tag": "forge:', '"tag": "c:')
                 .replace('"forge:ores/', '"c:ores/')
                 .replace('"forge:ore_rates/', '"c:ore_rates/')
                 .replace('"match": "forge:', '"match": "c:')
@@ -108,6 +115,8 @@ tasks.named('processResources', ProcessResources).configure {
                 .replace('"fluid": "minecraft:milk"', '"tag": "c:milk"')
                 .replace('"condition": "forge:can_tool_perform_action"', '"condition": "neoforge:can_item_perform_ability"')
                 .replace('"action": "shears_dig"', '"ability": "shears_dig"')
+                .replace('"loader": "forge:', '"loader": "neoforge:')
+                .replace('"parent": "forge:', '"parent": "neoforge:')
                 .replace('c:tools/bows', 'c:tools/bow')
                 .replace('c:tools/crossbows', 'c:tools/crossbow')
                 .replace('c:tools/fishing_rods', 'c:tools/fishing_rod')
@@ -127,19 +136,23 @@ tasks.named('processResources', ProcessResources).configure {
     exclude 'assets/tconstruct/book/mighty_smelting/pt_br/abilities/interact/tconstruct_bucketing.json'
     exclude 'assets/tconstruct/book/mighty_smelting/tr_tr/abilities/interact/tconstruct_stripping.json'
     from('src/main/resources/pack.mcmeta')
-    from(rootProject.file('porting/upstream/tconstruct-1.20.1/src/main/resources/data/tconstruct/recipes')) {
+    from(project.file('src/upstream/resources/main/data/tconstruct/recipes')) {
         filter { line ->
             line.replace('"conditions": [', '"neoforge:conditions": [')
         }
         include '**/*.json'
         into 'data/tconstruct/recipe'
     }
-    from(rootProject.file('porting/upstream/tconstruct-1.20.1/src/generated/resources/data/tconstruct/recipes')) {
+    from(project.file('src/upstream/resources/generated/data/tconstruct/recipes')) {
         filter { line ->
             line.replace('"conditions": [', '"neoforge:conditions": [')
         }
         include '**/*.json'
         into 'data/tconstruct/recipe'
+    }
+    from('src/upstream/resources/provenance.json') {
+        rename { 'tconstruct-upstream.json' }
+        into 'META-INF'
     }
     doLast {
         def langDir = new File(destinationDir, 'assets/tconstruct/lang')
@@ -313,7 +326,48 @@ java {
 }
 
 tasks.named('sourcesJar').configure {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude 'data/tconstruct/tinkering/modifiers/sticky.json'
+}
+
+def verifyTConstructJarContents = tasks.register('verifyTConstructJarContents') {
+    dependsOn tasks.named('jar')
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file jarFile
+
+    doLast {
+        def archive = new java.util.zip.ZipFile(jarFile.get().asFile)
+        def relativePaths
+        try {
+            relativePaths = archive.entries().findAll { !it.directory }.collect { it.name }
+        } finally {
+            archive.close()
+        }
+        def requiredMinimums = [
+            'assets/'                    : 20000,
+            'data/'                      : 5000,
+            'data/tconstruct/recipe/'    : 3000,
+            'slimeknights/'              : 2000
+        ]
+        requiredMinimums.each { prefix, minimum ->
+            def count = relativePaths.count { it.startsWith(prefix) }
+            if (count < minimum) {
+                throw new GradleException("${jarFile.get().asFile.name} contains ${count} entries under ${prefix}; expected at least ${minimum}")
+            }
+        }
+        [
+            'META-INF/tconstruct-upstream.json',
+            'assets/tconstruct/textures/gui/heating_structure.png'
+        ].each { required ->
+            if (!relativePaths.contains(required)) {
+                throw new GradleException("${jarFile.get().asFile.name} is missing ${required}")
+            }
+        }
+    }
+}
+
+tasks.named('check').configure {
+    dependsOn verifyTConstructJarContents
 }
 
 publishing {

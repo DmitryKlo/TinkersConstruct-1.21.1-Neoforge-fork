@@ -16,7 +16,16 @@ public class WrapperSlot extends Slot {
   public final Slot parent;
 
   public WrapperSlot(Slot slot) {
-    super(slot.container, slot.getSlotIndex(), slot.x, slot.y);
+    this(slot, slot.x, slot.y);
+  }
+
+  /**
+   * Client-side wrapper with layout coordinates independent of the wrapped slot.
+   * The parent keeps all inventory and validation behavior while this wrapper
+   * supplies the coordinates used by container-screen hit testing and rendering.
+   */
+  public WrapperSlot(Slot slot, int x, int y) {
+    super(slot.container, slot.getSlotIndex(), x, y);
     this.parent = slot;
   }
 

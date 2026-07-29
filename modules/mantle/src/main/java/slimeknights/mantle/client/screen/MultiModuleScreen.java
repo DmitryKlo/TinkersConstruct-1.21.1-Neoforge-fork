@@ -201,18 +201,36 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
       }
 
       if (!module.shouldDrawSlot(slot)) {
+        this.positionSlot(slotIn, -10000, -10000);
         return;
       }
 
-      PoseStack poses = graphics.pose();
-      poses.pushPose();
-      poses.translate(module.getSlotX(slot) - slotIn.x, module.getSlotY(slot) - slotIn.y, 0.0F);
-      super.renderSlot(graphics, slotIn);
-      poses.popPose();
+      Slot positioned = this.positionSlot(slotIn, module.getSlotX(slot), module.getSlotY(slot));
+      super.renderSlot(graphics, positioned);
       return;
     }
 
     super.renderSlot(graphics, slotIn);
+  }
+
+  /**
+   * Replaces a client menu slot with a coordinate wrapper. Slot coordinates are
+   * final in 1.21.1, so mutating them or translating only the renderer leaves
+   * vanilla's private hit-testing at a different position.
+   */
+  public Slot positionSlot(Slot slot, int x, int y) {
+    if (slot.x == x && slot.y == y) {
+      return slot;
+    }
+
+    Slot parent = slot;
+    while (parent instanceof WrapperSlot wrapper && wrapper.parent != parent) {
+      parent = wrapper.parent;
+    }
+    WrapperSlot positioned = new WrapperSlot(parent, x, y);
+    positioned.index = slot.index;
+    this.menu.slots.set(slot.index, positioned);
+    return positioned;
   }
 
   public boolean isHovering(Slot slotIn, double mouseX, double mouseY) {
@@ -301,7 +319,13 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
 
   @Nullable
   protected ModuleScreen<?,?> getModuleForSlot(int slotNumber) {
-    return this.getModuleForContainer(this.getMenu().getSlotContainer(slotNumber));
+    AbstractContainerMenu container = this.getMenu().getSlotContainer(slotNumber);
+    // Modules such as info panels share the root menu but do not own its slots.
+    // Only slots imported from an actual subcontainer use module positioning.
+    if (container == this.getMenu()) {
+      return null;
+    }
+    return this.getModuleForContainer(container);
   }
 
   @Nullable

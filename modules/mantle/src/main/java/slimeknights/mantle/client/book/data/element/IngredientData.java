@@ -138,6 +138,7 @@ public class IngredientData implements IDataElement {
       return data;
     }
 
+    @SuppressWarnings("removal")
     private SizedIngredient readIngredient(JsonElement json) {
       if(json.isJsonPrimitive()) {
         JsonPrimitive primitive = json.getAsJsonPrimitive();

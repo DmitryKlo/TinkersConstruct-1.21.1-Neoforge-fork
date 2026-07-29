@@ -4,6 +4,7 @@ import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSerializationContext;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.functions.LootItemConditionalFunction;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import slimeknights.mantle.data.loadable.common.FluidStackLoadable;
+import slimeknights.mantle.data.loadable.LoadableCodec;
 import slimeknights.mantle.loot.MantleLoot;
 import slimeknights.mantle.util.FluidCapabilityHelper;
 
@@ -21,7 +23,11 @@ import java.util.List;
  * Loot function to set the fluid on a dropped item
  */
 public class SetFluidLootFunction extends LootItemConditionalFunction {
-  public static final MapCodec<SetFluidLootFunction> CODEC = MapCodec.unit(() -> new SetFluidLootFunction(List.of(), FluidStack.EMPTY));
+  public static final MapCodec<SetFluidLootFunction> CODEC = RecordCodecBuilder.mapCodec(instance ->
+    commonFields(instance).and(
+      new LoadableCodec<>(FluidStackLoadable.REQUIRED_STACK_NBT).fieldOf("fluid")
+        .forGetter(function -> function.fluid)
+    ).apply(instance, SetFluidLootFunction::new));
   public static final Serializer SERIALIZER = new Serializer();
 
   /** Fluid to add to the item */

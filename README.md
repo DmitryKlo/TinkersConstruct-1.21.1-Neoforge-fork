@@ -1,13 +1,22 @@
-Tconstrict 1.21.1 unofficial NeoForge port
-==========================================
+Unofficial Tinkers' Construct Port for NeoForge 1.21.1
+======================================================
 
-This repository is an unofficial Minecraft 1.21.1 NeoForge port based on the SlimeKnights Tinkers' Construct codebase.
+> **UNOFFICIAL COMMUNITY PORT**
+>
+> This project is not affiliated with, maintained by, supported by, or endorsed by SlimeKnights.
+> Report issues with this port only through this repository. Do not send port-related bug reports
+> to the original Tinkers' Construct developers.
 
-Upstream project: https://github.com/SlimeKnights/TinkersConstruct
+This repository ports Tinkers' Construct and its required Mantle library to Minecraft 1.21.1 on NeoForge.
 
-This port was developed with the help of Codex and Cursor agents.
+Original project: https://github.com/SlimeKnights/TinkersConstruct
 
-This repository is not an official Slime Knights release and is not affiliated with or endorsed by Slime Knights. The goal is to preserve the Tinkers' Construct gameplay loop for testing and development on Minecraft 1.21.1.
+The imported upstream resource snapshot is pinned to the Tinkers' Construct `1.20.1` branch at commit
+[`49d765179ef1fbc70103be4509b178c1164cb84f`](https://github.com/SlimeKnights/TinkersConstruct/commit/49d765179ef1fbc70103be4509b178c1164cb84f).
+Its machine-readable provenance is packaged with the mod.
+
+This port was developed with the help of Codex and Cursor agents. All resulting code and assets remain
+subject to review and to the licenses and attribution described below.
 
 Status
 ------
@@ -29,16 +38,18 @@ Installation
 
 Use Java 21 and NeoForge for Minecraft 1.21.1.
 
-Ready-to-install jars are kept in this repository:
+Ready-to-install port jars are kept in this repository:
 
 - [tconstruct-1.21.1-3.11.2-port.0.jar](dist/mods/tconstruct-1.21.1-3.11.2-port.0.jar)
 - [mantle-1.21.1-1.12.0-port.0.jar](dist/mods/mantle-1.21.1-1.12.0-port.0.jar)
-- [jei-1.21.1-neoforge-19.21.0.247.jar](dist/mods/jei-1.21.1-neoforge-19.21.0.247.jar)
-- [jade-15.10.5+neoforge runtime jar](dist/mods/nvQzSEkH-yd8FKCmx.jar)
 
-Install the jars from `dist/mods` into a Minecraft 1.21.1 NeoForge `mods` directory.
+Install both jars from `dist/mods` into a Minecraft 1.21.1 NeoForge `mods` directory.
 
-To build installable jars and runtime companion mods:
+[Just Enough Items](https://modrinth.com/mod/jei) and [Jade](https://modrinth.com/mod/jade)
+are optional integrations. Download them from their official project pages; their binaries are not
+redistributed by this repository.
+
+To build the installable TConstruct and Mantle port jars:
 
 ```bash
 ./gradlew installModJars
@@ -50,7 +61,7 @@ The task writes the current mod jars and configured runtime mod jars to:
 build/install/mods
 ```
 
-The generated directory contains the local TConstruct/Mantle jars plus the configured JEI and Jade runtime jars used for testing.
+JEI and Jade remain development-runtime dependencies and are not copied to the install directory.
 
 Development
 -----------
@@ -83,4 +94,11 @@ Useful issue details:
 License
 -------
 
-This port is distributed under the MIT License. See LICENSE.
+The original Tinkers' Construct and Mantle code, textures, and other MIT-covered assets remain credited
+to SlimeKnights and their contributors. Port modifications are distributed under the same MIT License;
+see [LICENSE](LICENSE).
+
+Additional upstream asset and sound attribution is preserved in:
+
+- `modules/tconstruct/src/upstream/resources/main/assets/tconstruct/Credits.txt`
+- `modules/tconstruct/src/upstream/resources/main/assets/tconstruct/sounds/_credits.txt`

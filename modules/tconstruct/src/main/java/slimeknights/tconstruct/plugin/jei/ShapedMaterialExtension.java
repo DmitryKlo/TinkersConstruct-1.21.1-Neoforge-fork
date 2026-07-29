@@ -23,6 +23,7 @@ import java.util.stream.IntStream;
  * @deprecated use {@link ShapedMaterialsExtension}
  */
 @Deprecated
+@SuppressWarnings("removal")
 public class ShapedMaterialExtension implements ICraftingCategoryExtension {
   private final ShapedMaterialRecipe recipe;
   private final ItemStack plainResult;

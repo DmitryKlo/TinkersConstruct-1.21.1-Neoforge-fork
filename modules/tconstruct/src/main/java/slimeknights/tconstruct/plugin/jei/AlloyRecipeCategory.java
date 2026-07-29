@@ -38,6 +38,7 @@ import java.util.function.Function;
 /**
  * Alloy recipe category for JEI display
  */
+@SuppressWarnings("removal")
 public class AlloyRecipeCategory implements IRecipeCategory<AlloyRecipe> {
   private static final ResourceLocation BACKGROUND_LOC = TConstruct.getResource("textures/gui/jei/alloy.png");
   private static final Component TITLE = TConstruct.makeTranslation("jei", "alloy.title");

@@ -137,18 +137,32 @@ public abstract class ToolTableScreen<T extends BlockEntity, C extends TabbedCon
 
   /** Updates the tool panel area */
   protected void updateToolPanel(LazyToolStack lazyToolStack) {
+    tinkerInfo.setCaption(getToolPanelCaption(lazyToolStack));
+    tinkerInfo.setText(getToolPanelStats(lazyToolStack));
+  }
+
+  /** Gets the title used for a tool in the information panel. */
+  protected Component getToolPanelCaption(LazyToolStack lazyToolStack) {
     ToolStack tool = lazyToolStack.getTool();
     if (tool.getItem() instanceof ITinkerStationDisplay display) {
-      tinkerInfo.setCaption(display.getLocalizedName());
-      tinkerInfo.setText(display.getStatInformation(tool, Minecraft.getInstance().player, new ArrayList<>(), SafeClientAccess.getTooltipKey(), TinkerTooltipFlags.TINKER_STATION));
+      return display.getLocalizedName();
     }
-    else {
-      ItemStack result = lazyToolStack.getStack();
-      tinkerInfo.setCaption(result.getHoverName());
-      List<Component> list = new ArrayList<>();
-      result.getItem().appendHoverText(result, TooltipContext.of(Minecraft.getInstance().level), list, Default.NORMAL);
-      tinkerInfo.setText(list);
+    return lazyToolStack.getStack().getHoverName();
+  }
+
+  /** Gets the complete stat text used for a tool in the information panel. */
+  protected List<Component> getToolPanelStats(LazyToolStack lazyToolStack) {
+    ToolStack tool = lazyToolStack.getTool();
+    if (tool.getItem() instanceof ITinkerStationDisplay display) {
+      return display.getStatInformation(
+        tool, Minecraft.getInstance().player, new ArrayList<>(),
+        SafeClientAccess.getTooltipKey(), TinkerTooltipFlags.TINKER_STATION);
     }
+
+    ItemStack result = lazyToolStack.getStack();
+    List<Component> list = new ArrayList<>();
+    result.getItem().appendHoverText(result, TooltipContext.of(Minecraft.getInstance().level), list, Default.NORMAL);
+    return list;
   }
 
   /** Updates the modifier panel with relevant info */

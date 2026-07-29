@@ -30,6 +30,8 @@ repo
 *.log
 *.txt
 *.md
+!/README.md
+!/modules/tconstruct/src/upstream/resources/**/*.txt
 .tmp-*/
 **/.cache/
 /logs

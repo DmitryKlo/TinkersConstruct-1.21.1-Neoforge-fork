@@ -1,0 +1,15 @@
+{
+  "type": "tconstruct:entity_melting",
+  "damage": 4,
+  "entity": {
+    "types": [
+      "minecraft:zombie",
+      "minecraft:zombie_horse",
+      "minecraft:husk"
+    ]
+  },
+  "result": {
+    "amount": 10,
+    "tag": "c:molten_iron"
+  }
+}

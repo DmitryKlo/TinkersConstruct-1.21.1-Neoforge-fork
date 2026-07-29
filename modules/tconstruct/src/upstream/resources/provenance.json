@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/SlimeKnights/TinkersConstruct.git",
+  "ref": "refs/heads/1.20.1",
+  "commit": "49d765179ef1fbc70103be4509b178c1164cb84f",
+  "trees": {
+    "main": "2a4eb3de6cfa0e2adf54ac2ca2d09458bdee181b",
+    "generated": "3edad4ef0ca896f2ff260da6e4183127c02feb40"
+  },
+  "contentSha256": {
+    "main": "09e0ddcf3937ac235329054646bc92d9d8a676d738be5351cdf0da139ec836a8",
+    "generated": "fce718c2ce0440e4b78bdf1644c34207d59a64c36f1ed1ba5e3c23c2909025f4"
+  },
+  "fileCounts": {
+    "main": 8456,
+    "generated": 17740
+  }
+}

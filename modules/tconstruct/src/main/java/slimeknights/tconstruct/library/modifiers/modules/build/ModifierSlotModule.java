@@ -1,40 +1,70 @@
 package slimeknights.tconstruct.library.modifiers.modules.build;
 
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.ApiStatus.Internal;
+import slimeknights.mantle.data.loadable.field.LegacyField;
+import slimeknights.mantle.data.loadable.primitive.IntLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.tconstruct.library.json.LevelingInt;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
 import slimeknights.tconstruct.library.modifiers.hook.build.VolatileDataModifierHook;
 import slimeknights.tconstruct.library.modifiers.modules.ModifierModule;
-import slimeknights.tconstruct.library.modifiers.modules.util.LevelingIntModule;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModifierCondition;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModifierCondition.ConditionalModule;
+import slimeknights.tconstruct.library.modifiers.modules.util.ModuleBuilder;
 import slimeknights.tconstruct.library.module.HookProvider;
 import slimeknights.tconstruct.library.module.ModuleHook;
 import slimeknights.tconstruct.library.tools.SlotType;
 import slimeknights.tconstruct.library.tools.nbt.IToolContext;
 import slimeknights.tconstruct.library.tools.nbt.ToolDataNBT;
-import slimeknights.mantle.data.predicate.IJsonPredicate;
 
 import java.util.List;
 
-@RequiredArgsConstructor
-public final class ModifierSlotModule implements VolatileDataModifierHook, ModifierModule, LevelingIntModule {
+/** Module that adds extra modifier slots to a tool. */
+public record ModifierSlotModule(SlotType type, LevelingInt count, ModifierCondition<IToolContext> condition)
+  implements VolatileDataModifierHook, ModifierModule, ConditionalModule<IToolContext> {
   private static final List<ModuleHook<?>> DEFAULT_HOOKS = HookProvider.<ModifierSlotModule>defaultHooks(ModifierHooks.VOLATILE_DATA);
   public static final RecordLoadable<ModifierSlotModule> LOADER = RecordLoadable.create(
-    SlotType.LOADABLE.requiredField("slot", m -> m.slot),
-    LevelingIntModule.FIELD,
-    ModifierSlotModule::new);
+    SlotType.LOADABLE.requiredField("name", ModifierSlotModule::type),
+    IntLoadable.ANY_SHORT.defaultField("flat", 0, module -> module.count.flat()),
+    new LegacyField<>(IntLoadable.ANY_SHORT.defaultField("each_level", 0, module -> module.count.eachLevel()), "count"),
+    ModifierCondition.CONTEXT_FIELD,
+    (type, flat, leveling, condition) -> new ModifierSlotModule(type, new LevelingInt(flat, leveling), condition));
 
-  private final SlotType slot;
-  private final LevelingInt level;
+  /** @apiNote Internal constructor, use {@link #slot(SlotType)} */
+  @Internal
+  public ModifierSlotModule {}
 
-  public static Builder slot(SlotType slot) {
-    return new Builder(slot);
+  /** @deprecated use {@link #slot(SlotType)} */
+  @Deprecated(forRemoval = true)
+  public ModifierSlotModule(SlotType type, int count, ModifierCondition<IToolContext> condition) {
+    this(type, LevelingInt.eachLevel(count), condition);
+  }
+
+  /** @deprecated use {@link #slot(SlotType)} */
+  @Deprecated(forRemoval = true)
+  public ModifierSlotModule(SlotType type, int count) {
+    this(type, count, ModifierCondition.ANY_CONTEXT);
+  }
+
+  /** @deprecated use {@link #slot(SlotType)} */
+  @Deprecated(forRemoval = true)
+  public ModifierSlotModule(SlotType type) {
+    this(type, 1);
   }
 
   @Override
-  public LevelingInt level() {
-    return level;
+  public Integer getPriority() {
+    return 50;
+  }
+
+  @Override
+  public void addVolatileData(IToolContext context, ModifierEntry modifier, ToolDataNBT volatileData) {
+    if (condition.matches(context, modifier)) {
+      volatileData.addSlots(type, count.computeForLevel(modifier.getEffectiveLevel()));
+    }
   }
 
   @Override
@@ -47,35 +77,17 @@ public final class ModifierSlotModule implements VolatileDataModifierHook, Modif
     return DEFAULT_HOOKS;
   }
 
-  @Override
-  public void addVolatileData(IToolContext context, ModifierEntry modifier, ToolDataNBT volatileData) {
-    volatileData.addSlots(slot, getLevel(modifier));
+  public static Builder slot(SlotType slotType) {
+    return new Builder(slotType);
   }
 
-  public static final class Builder {
-    private final SlotType slot;
-    private LevelingInt level = LevelingInt.LEVEL;
+  @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+  public static class Builder extends ModuleBuilder.Context<Builder> implements LevelingInt.Builder<ModifierSlotModule> {
+    private final SlotType slotType;
 
-    private Builder(SlotType slot) {
-      this.slot = slot;
-    }
-
-    public Builder eachLevel(int eachLevel) {
-      this.level = LevelingInt.eachLevel(eachLevel);
-      return this;
-    }
-
-    public Builder flat(int flat) {
-      this.level = LevelingInt.flat(flat);
-      return this;
-    }
-
-    public Builder toolContext(IJsonPredicate<IToolContext> tool) {
-      return this;
-    }
-
-    public ModifierSlotModule build() {
-      return new ModifierSlotModule(slot, level);
+    @Override
+    public ModifierSlotModule amount(int flat, int eachLevel) {
+      return new ModifierSlotModule(slotType, new LevelingInt(flat, eachLevel), condition);
     }
   }
 }

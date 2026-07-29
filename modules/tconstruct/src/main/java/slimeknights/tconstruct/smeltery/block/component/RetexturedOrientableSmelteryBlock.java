@@ -27,7 +27,7 @@ public class RetexturedOrientableSmelteryBlock extends OrientableSmelteryBlock {
 
   @Override
   public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag pFlag) {
-    RetexturedHelper.addTooltip(stack, tooltip);
+    RetexturedHelper.addTooltip(stack, tooltip, pFlag);
   }
 
   @Override

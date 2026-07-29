@@ -4,6 +4,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import slimeknights.mantle.client.screen.ScalableElementScreen;
 import slimeknights.tconstruct.smeltery.block.entity.controller.HeatingStructureBlockEntity;
 import slimeknights.tconstruct.smeltery.client.screen.HeatingStructureScreen;
@@ -27,11 +28,9 @@ public class HeatingStructureSideInventoryScreen extends SideInventoryScreen<Hea
   }
 
   @Override
-  protected void updateSlots() {
-    // adjust for the heat bar
-    xOffset += 4;
-    super.updateSlots();
-    xOffset -= 4;
+  public int getSlotX(Slot slot) {
+    // The slot texture reserves four pixels on the left for the heat bar.
+    return super.getSlotX(slot) + 4;
   }
 
   @Override

@@ -29,6 +29,7 @@ import slimeknights.tconstruct.fluids.TinkerFluids;
 import slimeknights.tconstruct.gadgets.TinkerGadgets;
 import slimeknights.tconstruct.gadgets.entity.FrameType;
 import slimeknights.tconstruct.library.data.recipe.CostTagAppender;
+import slimeknights.tconstruct.library.tools.definition.ModifiableArmorMaterial;
 import slimeknights.tconstruct.shared.TinkerCommons;
 import slimeknights.tconstruct.shared.TinkerMaterials;
 import slimeknights.tconstruct.shared.block.SlimeType;
@@ -162,6 +163,16 @@ public class ItemTagProvider extends ItemTagsProvider {
     }
     TinkerCommons.slimeball.forEach((type, ball) -> this.tag(type.getSlimeballTag()).add(ball));
     this.tag(TinkerTags.Items.SLIMEBALL_AMMO).add(Items.MAGMA_CREAM);
+
+    // The 1.20 data set still contains forge metal tags. Keep those aliases
+    // populated alongside the NeoForge c tags so every migrated melting and
+    // casting recipe accepts the vanilla metal items.
+    addVanillaMetalTags("iron", Items.IRON_INGOT, Items.RAW_IRON, new Item[]{Items.IRON_ORE, Items.DEEPSLATE_IRON_ORE},
+                        Tags.Items.INGOTS_IRON, Tags.Items.RAW_MATERIALS_IRON, Tags.Items.ORES_IRON);
+    addVanillaMetalTags("gold", Items.GOLD_INGOT, Items.RAW_GOLD, new Item[]{Items.GOLD_ORE, Items.DEEPSLATE_GOLD_ORE},
+                        Tags.Items.INGOTS_GOLD, Tags.Items.RAW_MATERIALS_GOLD, Tags.Items.ORES_GOLD);
+    addVanillaMetalTags("copper", Items.COPPER_INGOT, Items.RAW_COPPER, new Item[]{Items.COPPER_ORE, Items.DEEPSLATE_COPPER_ORE},
+                        Tags.Items.INGOTS_COPPER, Tags.Items.RAW_MATERIALS_COPPER, Tags.Items.ORES_COPPER);
 
     this.tag(Tags.Items.INGOTS).add(TinkerSmeltery.searedBrick.get(), TinkerSmeltery.scorchedBrick.get(), TinkerToolParts.fakeIngot.get()).addTag(TinkerTags.Items.INGOTS_NETHERITE_SCRAP);
     this.tag(Tags.Items.NUGGETS).addTags(TinkerTags.Items.NUGGETS_COPPER, TinkerTags.Items.NUGGETS_NETHERITE, TinkerTags.Items.NUGGETS_NETHERITE_SCRAP);
@@ -380,18 +391,18 @@ public class ItemTagProvider extends ItemTagsProvider {
     // care about order for armor in the book
     tag(BASIC_ARMOR);
     IntrinsicTagAppender<Item> bookArmor = tag(PUNY_ARMOR);
-    for (ArmorItem.Type slotType : ArmorItem.Type.values()) {
+    for (ArmorItem.Type slotType : ModifiableArmorMaterial.HUMANOID_TYPES) {
       bookArmor.add(TinkerTools.travelersGear.get(slotType));
     }
     bookArmor.add(TinkerTools.travelersShield.get());
-    for (ArmorItem.Type slotType : ArmorItem.Type.values()) {
+    for (ArmorItem.Type slotType : ModifiableArmorMaterial.HUMANOID_TYPES) {
       bookArmor.add(TinkerTools.plateArmor.get(slotType));
     }
     bookArmor.add(TinkerTools.plateShield.get());
     tag(MIGHTY_ARMOR);
     tag(FANTASTIC_ARMOR);
     bookArmor = tag(GADGETRY_ARMOR);
-    for (ArmorItem.Type slotType : ArmorItem.Type.values()) {
+    for (ArmorItem.Type slotType : ModifiableArmorMaterial.HUMANOID_TYPES) {
       bookArmor.add(TinkerTools.slimesuit.get(slotType));
     }
     bookArmor.add(TinkerTools.slimeWings.asItem());
@@ -746,6 +757,25 @@ public class ItemTagProvider extends ItemTagsProvider {
     this.tag(metal.getNuggetTag()).add(metal.getNugget());
     this.tag(Tags.Items.NUGGETS).addTag(metal.getNuggetTag());
     this.copy(metal.getBlockTag(), metal.getBlockItemTag());
+  }
+
+  private void addVanillaMetalTags(String metal, Item ingot, Item raw, Item[] ores,
+                                   TagKey<Item> ingotTag, TagKey<Item> rawTag, TagKey<Item> oreTag) {
+    TagKey<Item> forgeIngotTag = ItemTags.create(ResourceLocation.fromNamespaceAndPath("forge", "ingots/" + metal));
+    TagKey<Item> forgeRawTag = ItemTags.create(ResourceLocation.fromNamespaceAndPath("forge", "raw_materials/" + metal));
+    TagKey<Item> forgeOreTag = ItemTags.create(ResourceLocation.fromNamespaceAndPath("forge", "ores/" + metal));
+    this.tag(forgeIngotTag).add(ingot);
+    this.tag(forgeRawTag).add(raw);
+    this.tag(forgeOreTag).add(ores);
+    if (ingotTag != null) {
+      this.tag(ingotTag).add(ingot);
+    }
+    if (rawTag != null) {
+      this.tag(rawTag).add(raw);
+    }
+    if (oreTag != null) {
+      this.tag(oreTag).add(ores);
+    }
   }
 
   @SafeVarargs

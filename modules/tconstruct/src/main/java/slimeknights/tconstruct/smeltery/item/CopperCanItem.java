@@ -60,7 +60,7 @@ public class CopperCanItem extends Item {
       MutableComponent text;
       if (fluidTag != null) {
         FluidStack displayFluid = new FluidStack(fluid, FluidValues.INGOT);
-        text = displayFluid.getDisplayName().plainCopy();
+        text = displayFluid.getHoverName().plainCopy();
       } else {
         text = Component.translatable(fluid.getFluidType().getDescriptionId());
       }

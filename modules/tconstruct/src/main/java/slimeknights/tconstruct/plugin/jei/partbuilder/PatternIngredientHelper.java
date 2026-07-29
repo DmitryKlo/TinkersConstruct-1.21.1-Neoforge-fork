@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 /**
  * Ingredient helper for Tinkers patterns
  */
+@SuppressWarnings("removal")
 public class PatternIngredientHelper implements IIngredientHelper<Pattern> {
   @Override
   public IIngredientType<Pattern> getIngredientType() {

@@ -77,8 +77,18 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
   private Map<BlockPos, IFluidHandler> getTankHandlers() {
     if (tankHandlers == null) {
       tankHandlers = new LinkedHashMap<>();
-      Level world = getLevel();
-      for (BlockPos pos : tankSupplier.get()) {
+    }
+
+    /*
+     * Client block entities and their capabilities may arrive a few ticks
+     * after the controller update. An empty one-shot cache therefore makes the
+     * fuel gauge report "no tank" forever. Retry only unresolved positions;
+     * resolved handlers remain stable until a structure rebuild clears them.
+     */
+    Level world = getLevel();
+    List<BlockPos> positions = tankSupplier.get();
+    for (BlockPos pos : positions) {
+      if (!tankHandlers.containsKey(pos)) {
         BlockEntity te = world.getBlockEntity(pos);
         if (te != null) {
           BlockState state = te.getBlockState();
@@ -88,9 +98,11 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
           }
         }
       }
-      if (!tankHandlers.isEmpty()) {
-        knownTankCount = tankHandlers.size();
-      }
+    }
+    if (!positions.isEmpty()) {
+      knownTankCount = positions.size();
+    } else if (!tankHandlers.isEmpty()) {
+      knownTankCount = tankHandlers.size();
     }
     return tankHandlers;
   }
@@ -250,6 +262,12 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
     return List.copyOf(fuels.values());
   }
 
+  /** Distinguishes an empty loaded tank set from a transient cache miss. */
+  @Override
+  public boolean isFuelDataAvailable() {
+    return tankHandlers != null && !tankHandlers.isEmpty();
+  }
+
   /** Gets tank handlers with the last used tank first */
   private List<IFluidHandler> getOrderedTankHandlers() {
     Map<BlockPos, IFluidHandler> handlers = getTankHandlers();
@@ -266,13 +284,13 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
       }
     }
 
-    IFluidHandler mainHandler = fluidHandler != null ? fluidHandler : handlers.get(mainTank);
+    IFluidHandler mainHandler = handlers.get(mainTank);
     if (mainHandler != null) {
       ordered.add(mainHandler);
     }
     for (Entry<BlockPos, IFluidHandler> entry : handlers.entrySet()) {
       IFluidHandler handler = entry.getValue();
-      if (handler != null && handler != mainHandler) {
+      if (handler != null && !entry.getKey().equals(mainTank)) {
         ordered.add(handler);
       }
     }

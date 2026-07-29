@@ -217,7 +217,10 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
   public CompoundTag writeToTag() {
     CompoundTag nbt = new CompoundTag();
     if (!stack.isEmpty()) {
-      stack.save(RegistryAccess.EMPTY, nbt);
+      RegistryAccess registries = parent.getLevel() != null ? parent.getLevel().registryAccess() : RegistryAccess.EMPTY;
+      if (stack.save(registries, nbt) instanceof CompoundTag savedStack) {
+        nbt = savedStack;
+      }
       nbt.putInt(TAG_CURRENT_TIME, currentTime);
       nbt.putInt(TAG_REQUIRED_TIME, requiredTime);
       nbt.putInt(TAG_REQUIRED_TEMP, requiredTemp);
@@ -230,7 +233,8 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
    * @param nbt  NBT
    */
   public void readFromTag(CompoundTag nbt) {
-    stack = nbt.contains("id", Tag.TAG_STRING) ? ItemStack.parseOptional(RegistryAccess.EMPTY, nbt) : ItemStack.EMPTY;
+    RegistryAccess registries = parent.getLevel() != null ? parent.getLevel().registryAccess() : RegistryAccess.EMPTY;
+    stack = nbt.contains("id", Tag.TAG_STRING) ? ItemStack.parseOptional(registries, nbt) : ItemStack.EMPTY;
     if (!stack.isEmpty()) {
       currentTime = nbt.getInt(TAG_CURRENT_TIME);
       requiredTime = nbt.getInt(TAG_REQUIRED_TIME);

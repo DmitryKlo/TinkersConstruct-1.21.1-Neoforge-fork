@@ -18,6 +18,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Quaternionf;
@@ -135,5 +136,10 @@ public class HeatingStructureBlockEntityRenderer implements BlockEntityRenderer<
   @Override
   public boolean shouldRenderOffScreen(HeatingStructureBlockEntity tile) {
     return tile.getBlockState().getValue(ControllerBlock.IN_STRUCTURE) && tile.getStructure() != null;
+  }
+
+  @Override
+  public AABB getRenderBoundingBox(HeatingStructureBlockEntity tile) {
+    return tile.getRenderBoundingBox();
   }
 }

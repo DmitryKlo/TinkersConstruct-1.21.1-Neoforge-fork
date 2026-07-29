@@ -15,6 +15,7 @@ import slimeknights.mantle.util.BlockEntityHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.recipe.tinkerstation.ITinkerStationRecipe;
 import slimeknights.tconstruct.tables.block.entity.table.TinkerStationBlockEntity;
+import slimeknights.tconstruct.tables.client.inventory.TinkerStationScreen;
 
 import java.util.Optional;
 
@@ -30,10 +31,9 @@ public class UpdateTinkerStationRecipePacket implements IThreadsafePacket {
 
   private final BlockPos pos;
   private final ResourceLocation recipe;
-  public UpdateTinkerStationRecipePacket(BlockPos pos, ITinkerStationRecipe recipe) {
+  public UpdateTinkerStationRecipePacket(BlockPos pos, ResourceLocation recipe) {
     this.pos = pos;
-    // TODO 1.21: pass RecipeHolder ids through the tinker station cache.
-    this.recipe = TConstruct.getResource("unknown_tinker_station_recipe");
+    this.recipe = recipe;
   }
 
   public UpdateTinkerStationRecipePacket(FriendlyByteBuf buffer) {
@@ -62,9 +62,24 @@ public class UpdateTinkerStationRecipePacket implements IThreadsafePacket {
     private static void handle(UpdateTinkerStationRecipePacket packet) {
       Level world = Minecraft.getInstance().level;
       if (world != null) {
-        Optional<ITinkerStationRecipe> recipe = RecipeHelper.getRecipe(world.getRecipeManager(), packet.recipe, ITinkerStationRecipe.class);
+        Optional<ITinkerStationRecipe> recipe = RecipeHelper.getRecipe(
+          world.getRecipeManager(), packet.recipe, ITinkerStationRecipe.class);
 
-        recipe.ifPresent(r -> BlockEntityHelper.get(TinkerStationBlockEntity.class, world, packet.pos).ifPresent(te -> te.updateRecipe(r)));
+        // Prefer the open screen's block entity so the preview refreshes in the same client tick.
+        boolean handled = false;
+        if (Minecraft.getInstance().screen instanceof TinkerStationScreen stationScreen) {
+          TinkerStationBlockEntity te = stationScreen.getTileEntity();
+          if (te != null && te.getBlockPos().equals(packet.pos)) {
+            recipe.ifPresent(value -> te.updateRecipe(packet.recipe, value));
+            stationScreen.updateDisplay();
+            handled = true;
+          }
+        }
+
+        if (!handled) {
+          recipe.ifPresent(value -> BlockEntityHelper.get(TinkerStationBlockEntity.class, world, packet.pos)
+            .ifPresent(te -> te.updateRecipe(packet.recipe, value)));
+        }
       }
     }
   }

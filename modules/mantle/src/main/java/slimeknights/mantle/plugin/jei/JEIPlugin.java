@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.List;
 
 @JeiPlugin
+@SuppressWarnings("removal")
 public class JEIPlugin implements IModPlugin {
   @Override
   public ResourceLocation getPluginUid() {

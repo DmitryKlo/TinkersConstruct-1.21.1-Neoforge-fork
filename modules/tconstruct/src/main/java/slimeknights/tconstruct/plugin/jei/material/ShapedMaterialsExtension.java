@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 /** Logic to show {@link ShapedMaterialsRecipe} in JEI */
+@SuppressWarnings("removal")
 public class ShapedMaterialsExtension extends MaterialsCraftingExtension<ShapedMaterialsRecipe> {
   private ShapedMaterialsExtension(ShapedMaterialsRecipe recipe) {
     super(recipe);

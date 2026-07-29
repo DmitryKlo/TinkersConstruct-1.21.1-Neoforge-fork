@@ -6,12 +6,14 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -57,6 +59,9 @@ public class TinkerStationBlockEntity extends RetexturedTableBlockEntity impleme
   /** Last crafted crafting recipe */
   @Nullable @Getter
   private ITinkerStationRecipe lastRecipe;
+  /** ID of {@link #lastRecipe}, required to resolve the recipe on the client. */
+  @Nullable @Getter
+  private ResourceLocation lastRecipeId;
   /** Result inventory, lazy loads results */
   @Getter
   private final LazyResultContainer craftingResult;
@@ -157,17 +162,23 @@ public class TinkerStationBlockEntity extends RetexturedTableBlockEntity impleme
 
       // first, try the cached recipe
       ITinkerStationRecipe recipe = lastRecipe;
+      ResourceLocation recipeId = lastRecipeId;
       // if it does not match, find a new recipe
       if (recipe == null || !recipe.matches(this.inventoryWrapper, this.level)) {
-        recipe = manager.getRecipeFor(TinkerRecipeTypes.TINKER_STATION.get(), this.inventoryWrapper, this.level).map(holder -> holder.value()).orElse(null);
+        RecipeHolder<ITinkerStationRecipe> holder = manager
+          .getRecipeFor(TinkerRecipeTypes.TINKER_STATION.get(), this.inventoryWrapper, this.level)
+          .orElse(null);
+        recipe = holder == null ? null : holder.value();
+        recipeId = holder == null ? null : holder.id();
       }
 
       // if we have a recipe, fetch its result
       boolean needsSync = true;
       if (recipe != null) {
         // sync if the recipe is different
-        if (lastRecipe != recipe) {
+        if (lastRecipe != recipe || !Objects.equals(lastRecipeId, recipeId)) {
           this.lastRecipe = recipe;
+          this.lastRecipeId = recipeId;
           this.syncToRelevantPlayers(this::syncRecipe);
           needsSync = false;
         }
@@ -292,16 +303,18 @@ public class TinkerStationBlockEntity extends RetexturedTableBlockEntity impleme
    */
   public void syncRecipe(Player player) {
     // must have a last recipe and a server level
-    if (this.lastRecipe != null && this.level != null && !this.level.isClientSide && player instanceof ServerPlayer server) {
-      TinkerNetwork.getInstance().sendTo(new UpdateTinkerStationRecipePacket(this.worldPosition, this.lastRecipe), server);
+    if (this.lastRecipe != null && this.lastRecipeId != null && this.level != null && !this.level.isClientSide && player instanceof ServerPlayer server) {
+      TinkerNetwork.getInstance().sendTo(new UpdateTinkerStationRecipePacket(this.worldPosition, this.lastRecipeId), server);
     }
   }
 
   /**
    * Updates the recipe from the server
-   * @param recipe  New recipe
+   * @param recipeId  ID used to resolve the recipe after future screen updates
+   * @param recipe    New recipe
    */
-  public void updateRecipe(ITinkerStationRecipe recipe) {
+  public void updateRecipe(ResourceLocation recipeId, ITinkerStationRecipe recipe) {
+    this.lastRecipeId = recipeId;
     this.lastRecipe = recipe;
     this.craftingResult.clearContent();
   }

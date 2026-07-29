@@ -347,6 +347,9 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
   protected void setStructure(@Nullable StructureData structure) {
     this.structure = structure;
     fuelModule.clearFluidListeners();
+    if (level != null && level.isClientSide) {
+      addedFluidListeners = false;
+    }
   }
 
   /**
@@ -586,6 +589,12 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
   @Override
   protected void loadAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
     super.loadAdditional(nbt, registries);
+    // Structure dimensions define both tank capacity and melting slot count.
+    // Restore them before reading either payload so an initial client update
+    // cannot discard fluids or slots while the local structure is still empty.
+    if (nbt.contains(TAG_STRUCTURE, Tag.TAG_COMPOUND)) {
+      setStructure(multiblock.readFromTag(nbt.getCompound(TAG_STRUCTURE), this.worldPosition));
+    }
     if (nbt.contains(TAG_TANK, Tag.TAG_COMPOUND)) {
       tank.read(registries, nbt.getCompound(TAG_TANK));
       FluidStack first = tank.getFluidInTank(0);
@@ -595,9 +604,6 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
     }
     if (nbt.contains(TAG_INVENTORY, Tag.TAG_COMPOUND)) {
       meltingInventory.readFromTag(nbt.getCompound(TAG_INVENTORY));
-    }
-    if (nbt.contains(TAG_STRUCTURE, Tag.TAG_COMPOUND)) {
-      setStructure(multiblock.readFromTag(nbt.getCompound(TAG_STRUCTURE), this.worldPosition));
     }
     // only exists to be sent server to client in update packets
     if (nbt.contains(TAG_ERROR_POS)) {

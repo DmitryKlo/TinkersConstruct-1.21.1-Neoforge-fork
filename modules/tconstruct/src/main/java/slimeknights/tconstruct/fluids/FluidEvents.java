@@ -4,7 +4,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.common.EventBusSubscriber.Bus;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -18,7 +17,7 @@ import slimeknights.tconstruct.shared.block.SlimeType;
 
 /** Mod bus fluid capability registration */
 @SuppressWarnings("unused")
-@EventBusSubscriber(modid = TConstruct.MOD_ID, bus = Bus.MOD)
+@EventBusSubscriber(modid = TConstruct.MOD_ID)
 public class FluidEvents {
   @SubscribeEvent
   static void registerCapabilities(RegisterCapabilitiesEvent event) {

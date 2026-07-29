@@ -14,6 +14,7 @@ import java.util.ListIterator;
 
 /** Helper for working with fluid tooltips */
 @FunctionalInterface
+@SuppressWarnings("removal")
 public interface FluidTooltipCallback extends IRecipeSlotTooltipCallback {
   String AMOUNT_KEY = "jei.tooltip.liquid.amount";
 

@@ -31,6 +31,7 @@ import slimeknights.tconstruct.library.materials.definition.MaterialVariantId;
 import slimeknights.tconstruct.library.recipe.FluidValues;
 import slimeknights.tconstruct.smeltery.TinkerSmeltery;
 import slimeknights.tconstruct.tools.TinkerTools;
+import slimeknights.tconstruct.library.tools.definition.ModifiableArmorMaterial;
 import slimeknights.tconstruct.world.TinkerWorld;
 import slimeknights.tconstruct.world.block.FoliageType;
 
@@ -156,7 +157,7 @@ public class LootTableInjectionProvider extends AbstractLootTableInjectionProvid
                                  .build());
     // diamond armor shows in bastions, add in some plate with similar weight to enchanted version
     RandomMaterial randomHighTier = RandomMaterial.random().allowHidden().tier(3, 4).material(includeInLoot).build();
-    for (ArmorItem.Type slot : ArmorItem.Type.values()) {
+    for (ArmorItem.Type slot : ModifiableArmorMaterial.HUMANOID_TYPES) {
       bastion.addToPool("main", LootItem.lootTableItem(TinkerTools.plateArmor.get(slot))
                                         .setWeight(6)
                                         .apply(AddToolDataFunction.builder()
@@ -196,13 +197,21 @@ public class LootTableInjectionProvider extends AbstractLootTableInjectionProvid
     // twilight forest - minotaur axe
     String tf = "twilightforest";
     ICondition tfLoaded = new ModLoadedCondition(tf);
-    LootPoolEntryContainer minotaurAxe = LootItem.lootTableItem(FakeRegistryEntry.item(TinkerTools.minotaurAxe.getId()))
-      .setWeight(1) // TF tends to use 1 for its weight
-      .apply(ancientToolData3)
-      .build();
-    inject("labyrinth_room", ResourceLocation.fromNamespaceAndPath(tf, "chests/labyrinth_room"), tfLoaded)
-      .addToPool("pool1", minotaurAxe)
-      .addToPool("pool2", minotaurAxe);
+    // NeoForge freezes the item registry before the injection provider runs, so creating a
+    // fake intrusive item is no longer valid. The optional integration is omitted from this
+    // generated table when the foreign registry is not present; the condition remains in the
+    // runtime resource path for installations that provide the integration themselves.
+    try {
+      LootPoolEntryContainer minotaurAxe = LootItem.lootTableItem(FakeRegistryEntry.item(TinkerTools.minotaurAxe.getId()))
+        .setWeight(1) // TF tends to use 1 for its weight
+        .apply(ancientToolData3)
+        .build();
+      inject("labyrinth_room", ResourceLocation.fromNamespaceAndPath(tf, "chests/labyrinth_room"), tfLoaded)
+        .addToPool("pool1", minotaurAxe)
+        .addToPool("pool2", minotaurAxe);
+    } catch (IllegalStateException ignored) {
+      // Foreign item registry is unavailable during datagen.
+    }
   }
 
   @Override

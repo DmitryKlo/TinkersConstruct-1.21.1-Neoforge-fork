@@ -5,12 +5,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.MobEffectTextureManager;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.common.EffectCure;
 import net.neoforged.neoforge.client.extensions.common.IClientMobEffectExtensions;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.modifiers.hook.interaction.GeneralInteractionModifierHook;
@@ -18,14 +20,22 @@ import slimeknights.tconstruct.library.tools.helper.ModifierUtil;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.tools.TinkerModifiers;
 
+import java.util.Set;
 import java.util.function.Consumer;
 
 /** Effect for rendering the charge up when you start using a helmet */
 public class HelmetChargingEffect extends MobEffect {
+  private static final ResourceLocation BAR_TEXTURE =
+    TConstruct.getResource("textures/mob_effect/helmet_charging_bar.png");
+
   public HelmetChargingEffect() {
     super(MobEffectCategory.NEUTRAL, -1);
   }
 
+  @Override
+  public void fillEffectCures(Set<EffectCure> cures, MobEffectInstance effectInstance) {}
+
+  @SuppressWarnings("removal")
   @Override
   public void initializeClient(Consumer<IClientMobEffectExtensions> consumer) {
     consumer.accept(new IClientMobEffectExtensions() {
@@ -42,6 +52,21 @@ public class HelmetChargingEffect extends MobEffect {
         MobEffectTextureManager textures = mc.getMobEffectTextures();
         var sprite = textures.get(instance.getEffect());
         graphics.blit(x + 3, y + 3, 0, 18, 18, sprite);
+
+        if (mc.player != null) {
+          ItemStack helmet = mc.player.getItemBySlot(EquipmentSlot.HEAD);
+          if (!helmet.isEmpty()) {
+            int duration = instance.getDuration();
+            int drawtime = ModifierUtil.getPersistentInt(
+              helmet, GeneralInteractionModifierHook.KEY_DRAWTIME, 0);
+            int fullDuration = drawtime + 20;
+            if (drawtime > 0 && duration < fullDuration) {
+              int height = duration < 20 ? 18 : (fullDuration - duration) * 18 / drawtime;
+              int yOffset = 18 - height;
+              graphics.blit(BAR_TEXTURE, x + 3, y + 3 + yOffset, 0, yOffset, 18, height, 18, 18);
+            }
+          }
+        }
         return true;
       }
     });
@@ -57,6 +82,4 @@ public class HelmetChargingEffect extends MobEffect {
     return time;
   }
 }
-
-
 

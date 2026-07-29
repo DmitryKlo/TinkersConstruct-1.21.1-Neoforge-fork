@@ -10,6 +10,7 @@ import slimeknights.tconstruct.library.tools.part.IMaterialItem;
 /**
  * Subtype interpreter for material items, considers variants in ingredient context but ignores them in recipe context.
  */
+@SuppressWarnings("removal")
 public enum ToolPartSubtypeInterpreter implements IIngredientSubtypeInterpreter<ItemStack> {
   INSTANCE;
 

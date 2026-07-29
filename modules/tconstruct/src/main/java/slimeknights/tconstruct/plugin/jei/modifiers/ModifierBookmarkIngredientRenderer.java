@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Special modifier ingredient renderer used for ingredients in the bookmark menu */
+@SuppressWarnings("removal")
 public enum ModifierBookmarkIngredientRenderer implements IIngredientRenderer<ModifierEntry> {
   INSTANCE;
 

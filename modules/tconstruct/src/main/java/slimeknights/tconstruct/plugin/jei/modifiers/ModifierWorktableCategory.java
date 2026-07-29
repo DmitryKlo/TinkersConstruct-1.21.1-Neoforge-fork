@@ -25,6 +25,7 @@ import slimeknights.tconstruct.tables.TinkerTables;
 import java.util.Collections;
 import java.util.List;
 
+@SuppressWarnings("removal")
 public class ModifierWorktableCategory implements IRecipeCategory<IModifierWorktableRecipe> {
   private static final ResourceLocation BACKGROUND_LOC = TConstruct.getResource("textures/gui/jei/tinker_station.png");
   private static final Component TITLE = TConstruct.makeTranslation("jei", "modifier_worktable.title");

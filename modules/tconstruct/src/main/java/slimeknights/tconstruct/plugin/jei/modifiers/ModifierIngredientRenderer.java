@@ -13,6 +13,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
+@SuppressWarnings("removal")
 public record ModifierIngredientRenderer(int width, int height) implements IIngredientRenderer<ModifierEntry> {
   @Override
   public int getWidth() {

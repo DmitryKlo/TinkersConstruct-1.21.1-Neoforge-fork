@@ -162,9 +162,9 @@ public class DynamicContainerScreen<P extends MultiModuleScreen<?>, C extends Ab
           int x = (offset % this.columns) * DynamicContainerScreen.slot.w;
           int y = (offset / this.columns) * DynamicContainerScreen.slot.h;
 
-          SlotPositionHelper.setSlotPosition(slot, xOffset + x + 1, yOffset + y + 1);
+          this.parent.positionSlot(slot, xOffset + x + 1, yOffset + y + 1);
         } else {
-          SlotPositionHelper.setSlotPosition(slot, 0, 0);
+          this.parent.positionSlot(slot, -10000, -10000);
         }
       }
     }
