@@ -16,6 +16,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -112,6 +113,7 @@ import slimeknights.tconstruct.gadgets.entity.FrameType;
 import slimeknights.tconstruct.gadgets.entity.GlowballEntity;
 import slimeknights.tconstruct.gadgets.entity.shuriken.FlintShurikenEntity;
 import slimeknights.tconstruct.gadgets.entity.shuriken.QuartzShurikenEntity;
+import slimeknights.tconstruct.shared.TinkerMaterials;
 import slimeknights.tconstruct.library.tools.SlotType;
 import slimeknights.tconstruct.library.tools.capability.fluid.ToolTankHelper;
 import slimeknights.tconstruct.library.tools.capability.inventory.InventoryModule;
@@ -245,6 +247,30 @@ import java.util.List;
 @SuppressWarnings("removal")
 public final class TConstrictGameTests {
     private TConstrictGameTests() {}
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void allFullMetalBlocksAreBeaconBases(GameTestHelper helper) {
+        List<Block> metalBlocks = List.of(
+            TinkerMaterials.cobalt.get(),
+            TinkerMaterials.steel.get(),
+            TinkerMaterials.slimesteel.get(),
+            TinkerMaterials.amethystBronze.get(),
+            TinkerMaterials.roseGold.get(),
+            TinkerMaterials.pigIron.get(),
+            TinkerMaterials.cinderslime.get(),
+            TinkerMaterials.queensSlime.get(),
+            TinkerMaterials.manyullyn.get(),
+            TinkerMaterials.hepatizon.get(),
+            TinkerMaterials.soulsteel.get(),
+            TinkerMaterials.knightmetal.get(),
+            TinkerMaterials.knightslime.get()
+        );
+        for (Block block : metalBlocks) {
+            helper.assertTrue(block.defaultBlockState().is(BlockTags.BEACON_BASE_BLOCKS),
+                BuiltInRegistries.BLOCK.getKey(block) + " must be tagged as a beacon base");
+        }
+        helper.succeed();
+    }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
     public static void smelteryFuelFallbacksAreAvailable(GameTestHelper helper) {

@@ -3,14 +3,14 @@
   "damage": 2,
   "entity": {
     "types": [
-      "minecraft:mule",
-      "minecraft:donkey",
       "minecraft:dolphin",
+      "minecraft:donkey",
       "minecraft:fox",
-      "minecraft:llama",
       "minecraft:horse",
-      "minecraft:trader_llama",
-      "minecraft:ocelot"
+      "minecraft:llama",
+      "minecraft:mule",
+      "minecraft:ocelot",
+      "minecraft:trader_llama"
     ]
   },
   "result": {

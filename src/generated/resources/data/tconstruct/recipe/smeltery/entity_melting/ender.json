@@ -3,8 +3,8 @@
   "damage": 2,
   "entity": {
     "types": [
-      "minecraft:enderman",
       "minecraft:ender_dragon",
+      "minecraft:enderman",
       "minecraft:endermite"
     ]
   },

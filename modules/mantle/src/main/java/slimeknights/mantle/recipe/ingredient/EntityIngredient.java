@@ -19,6 +19,8 @@ import slimeknights.mantle.util.RegistryHelper;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -49,7 +51,7 @@ public abstract class EntityIngredient implements Predicate<EntityType<?>>, IAmL
     throw new IllegalStateException("Cannot use entry match to serialize more than 1 entity");
   }), EntityIngredient::of);
   /** Loadable for a set match */
-  private static final RecordLoadable<EntityIngredient> SET_MATCH = RecordLoadable.create(Loadables.ENTITY_TYPE.set().requiredField("types", EntityIngredient::getTypes), EntityIngredient::of);
+  private static final RecordLoadable<EntityIngredient> SET_MATCH = RecordLoadable.create(Loadables.ENTITY_TYPE.set().requiredField("types", EntityIngredient::getSortedTypes), EntityIngredient::of);
   /** Loadable for a tag match */
   private static final RecordLoadable<TagMatch> TAG_MATCH = RecordLoadable.create(Loadables.ENTITY_TYPE_TAG.requiredField("tag", t -> t.tag), TagMatch::new);
   /** Loadable disallows nested lists, just handles nested tags and sets */
@@ -58,6 +60,13 @@ public abstract class EntityIngredient implements Predicate<EntityType<?>>, IAmL
   public static final Loadable<EntityIngredient> LOADABLE = loadableBuilder().array(COMPOUND).build(SET_MATCH);
 
   /* Constructors */
+
+  /** Gets entity types in registry order to keep generated recipes deterministic. */
+  private static Set<EntityType<?>> getSortedTypes(EntityIngredient ingredient) {
+    return ingredient.getTypes().stream()
+                     .sorted(Comparator.comparing(type -> BuiltInRegistries.ENTITY_TYPE.getKey(type).toString()))
+                     .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
 
   /**
    * Creates an ingredient to match a set of types

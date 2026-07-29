@@ -3,17 +3,17 @@
   "damage": 2,
   "entity": {
     "types": [
-      "minecraft:cod",
-      "minecraft:pig",
-      "minecraft:mooshroom",
       "minecraft:chicken",
+      "minecraft:cod",
+      "minecraft:cow",
+      "minecraft:goat",
+      "minecraft:hoglin",
+      "minecraft:mooshroom",
+      "minecraft:pig",
       "minecraft:rabbit",
       "minecraft:salmon",
-      "minecraft:cow",
-      "minecraft:hoglin",
       "minecraft:sheep",
-      "minecraft:tropical_fish",
-      "minecraft:goat"
+      "minecraft:tropical_fish"
     ]
   },
   "result": {

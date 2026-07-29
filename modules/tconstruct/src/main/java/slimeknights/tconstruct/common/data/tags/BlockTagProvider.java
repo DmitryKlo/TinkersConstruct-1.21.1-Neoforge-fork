@@ -77,22 +77,22 @@ public class BlockTagProvider extends BlockTagsProvider {
 
   private void addCommon() {
     // ores
-    addMetalTags(TinkerMaterials.cobalt, true);
-    addMetalTags(TinkerMaterials.steel, true);
+    addMetalTags(TinkerMaterials.cobalt);
+    addMetalTags(TinkerMaterials.steel);
     // tier 3
-    addMetalTags(TinkerMaterials.slimesteel, true); // beacon: skyslime and seared stone are expensive enough
-    addMetalTags(TinkerMaterials.amethystBronze, false); // not beacon: mostly copper and amethyst
-    addMetalTags(TinkerMaterials.roseGold, false); // not beacon: 50% copper
-    addMetalTags(TinkerMaterials.pigIron, false); // not beacon: 50% food
+    addMetalTags(TinkerMaterials.slimesteel);
+    addMetalTags(TinkerMaterials.amethystBronze);
+    addMetalTags(TinkerMaterials.roseGold);
+    addMetalTags(TinkerMaterials.pigIron);
     // tier 4
-    addMetalTags(TinkerMaterials.cinderslime, true); // beacon: ichor and scorched stone are expensive enough
-    addMetalTags(TinkerMaterials.queensSlime, true);
-    addMetalTags(TinkerMaterials.manyullyn, true);
-    addMetalTags(TinkerMaterials.hepatizon, true);
-    addMetalTags(TinkerMaterials.soulsteel, true);
+    addMetalTags(TinkerMaterials.cinderslime);
+    addMetalTags(TinkerMaterials.queensSlime);
+    addMetalTags(TinkerMaterials.manyullyn);
+    addMetalTags(TinkerMaterials.hepatizon);
+    addMetalTags(TinkerMaterials.soulsteel);
     // tier 5
-    addMetalTags(TinkerMaterials.knightmetal, true);
-    addMetalTags(TinkerMaterials.knightslime, true);
+    addMetalTags(TinkerMaterials.knightmetal);
+    addMetalTags(TinkerMaterials.knightslime);
 
     // glass
     IntrinsicTagAppender<Block> silicaPanes = tag(TinkerTags.Blocks.GLASS_PANES_SILICA);
@@ -628,11 +628,9 @@ public class BlockTagProvider extends BlockTagsProvider {
    * Adds relevant tags for a metal object
    * @param metal  Metal object
    */
-  private void addMetalTags(MetalItemObject metal, boolean beacon) {
+  private void addMetalTags(MetalItemObject metal) {
     this.tag(metal.getBlockTag()).add(metal.get());
-    if (beacon) {
-      this.tag(BlockTags.BEACON_BASE_BLOCKS).addTag(metal.getBlockTag());
-    }
+    this.tag(BlockTags.BEACON_BASE_BLOCKS).addTag(metal.getBlockTag());
     this.tag(Tags.Blocks.STORAGE_BLOCKS).addTag(metal.getBlockTag());
   }
 
