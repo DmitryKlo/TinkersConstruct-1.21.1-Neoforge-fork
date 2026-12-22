@@ -1,11 +1,11 @@
 package slimeknights.tconstruct.smeltery.item;
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import slimeknights.mantle.util.RegistryHelper;
 
 import javax.annotation.Nonnull;
 
@@ -109,10 +109,10 @@ public class ScaledFluidTank extends FluidTank {
   }
 
   public FluidTank readFromNBT(CompoundTag nbt) {
-    return readFromNBT(RegistryAccess.EMPTY, nbt);
+    return readFromNBT(RegistryHelper.activeRegistries(), nbt);
   }
 
   public CompoundTag writeToNBT(CompoundTag nbt) {
-    return writeToNBT(RegistryAccess.EMPTY, nbt);
+    return writeToNBT(RegistryHelper.activeRegistries(), nbt);
   }
 }

@@ -5,14 +5,11 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import slimeknights.mantle.util.sync.LambdaDataSlot;
 import slimeknights.tconstruct.tables.TinkerTables;
 import slimeknights.tconstruct.tables.block.entity.table.ModifierWorktableBlockEntity;
-import slimeknights.tconstruct.tables.menu.slot.ArmorSlot;
 import slimeknights.tconstruct.tables.menu.slot.LazyResultSlot;
 
 import javax.annotation.Nullable;
@@ -56,11 +53,7 @@ public class ModifierWorktableContainerMenu extends TabbedContainerMenu<Modifier
       this.outputSlot = null;
     }
 
-    // add armor and offhand slots, for convenience
-    for (ArmorItem.Type slotType : ArmorItem.Type.values()) {
-      this.addSlot(new ArmorSlot(inv, slotType.getSlot(), 152, 16 + slotType.ordinal() * 18));
-    }
-    this.addSlot(new Slot(inv, 40, 132, 70).setBackground(InventoryMenu.BLOCK_ATLAS, InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD));
+    addEquipmentSlots(inv, 16);
 
     // other inventories
     this.addChestSideInventory();

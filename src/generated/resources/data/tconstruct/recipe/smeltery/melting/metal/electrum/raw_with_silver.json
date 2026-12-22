@@ -3,6 +3,10 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/silver"
+    },
+    {
+      "type": "mantle:tag_filled",
+      "tag": "c:raw_materials/electrum"
     }
   ],
   "type": "tconstruct:ore_melting",

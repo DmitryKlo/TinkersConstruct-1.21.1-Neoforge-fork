@@ -29,7 +29,7 @@ public class SafeClientAccess {
     return null;
   }
 
-  /** Gets the client player entity, or null on a server */
+  /** Gets the client level, or null on a server and during early initialization. */
   @Nullable
   public static Level getLevel() {
     if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -57,6 +57,10 @@ public class SafeClientAccess {
   private static class ClientOnly {
     /** Gets the currently pressed key modifier for tooltips */
     public static TooltipKey getPressedKey() {
+      Minecraft client = Minecraft.getInstance();
+      if (client == null || client.getWindow() == null) {
+        return TooltipKey.UNKNOWN;
+      }
       if (Screen.hasShiftDown()) {
         return TooltipKey.SHIFT;
       }
@@ -72,18 +76,22 @@ public class SafeClientAccess {
     /** Gets the client player instance */
     @Nullable
     public static Player getClientPlayer() {
-      return Minecraft.getInstance().player;
+      Minecraft client = Minecraft.getInstance();
+      return client == null ? null : client.player;
     }
 
     /** Gets the client level instance */
     @Nullable
     public static Level getClientLevel() {
-      return Minecraft.getInstance().level;
+      // Data generation runs on the physical client without creating a Minecraft instance.
+      Minecraft client = Minecraft.getInstance();
+      return client == null ? null : client.level;
     }
 
     /** Checks if its advanced tooltips */
     public static boolean isAdvancedTooltip() {
-      return Minecraft.getInstance().options.advancedItemTooltips;
+      Minecraft client = Minecraft.getInstance();
+      return client != null && client.options != null && client.options.advancedItemTooltips;
     }
   }
 }

@@ -44,9 +44,6 @@ public class EntityMeltingModule {
   private final Supplier<AABB> bounds;
 
 
-  @Nullable
-  private EntityMeltingRecipe lastRecipe;
-
   /** Gets a nonnull world instance from the parent */
   private Level getLevel() {
     return Objects.requireNonNull(parent.getLevel(), "Parent tile entity has null world");
@@ -82,15 +79,7 @@ public class EntityMeltingModule {
    */
   @Nullable
   private EntityMeltingRecipe findRecipe(EntityType<?> type) {
-    if (lastRecipe != null && lastRecipe.matches(type)) {
-      return lastRecipe;
-    }
-    // find a new recipe if the last recipe does not match
-    EntityMeltingRecipe recipe = EntityMeltingRecipeCache.findRecipe(getLevel().getRecipeManager(), type);
-    if (recipe != null) {
-      lastRecipe = recipe;
-    }
-    return recipe;
+    return EntityMeltingRecipeCache.findRecipe(getLevel().getRecipeManager(), type);
   }
 
   /**

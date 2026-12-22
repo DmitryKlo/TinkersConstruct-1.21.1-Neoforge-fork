@@ -20,7 +20,6 @@ import slimeknights.tconstruct.library.modifiers.ModifierHooks;
 import slimeknights.tconstruct.library.modifiers.ModifierId;
 import slimeknights.tconstruct.library.modifiers.util.LazyModifier;
 import slimeknights.tconstruct.library.recipe.RecipeResult;
-import slimeknights.tconstruct.library.recipe.modifiers.ModifierRecipeLookup;
 import slimeknights.tconstruct.library.recipe.tinkerstation.ITinkerStationContainer;
 import slimeknights.tconstruct.library.recipe.tinkerstation.ITinkerStationRecipe;
 import slimeknights.tconstruct.library.tools.SlotType;
@@ -97,7 +96,6 @@ public abstract class AbstractModifierRecipe implements ITinkerStationRecipe, ID
     this.slots = slots;
     this.allowCrystal = allowCrystal;
     this.checkTraitLevel = checkTraitLevel;
-    ModifierRecipeLookup.addRecipeModifier(SlotCount.type(slots), this.result);
   }
 
   @Override

@@ -4,6 +4,7 @@ import lombok.Getter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -11,12 +12,13 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.EventHooks;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.common.CommonHooks;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.network.TinkerNetwork;
 import slimeknights.tconstruct.shared.inventory.ConfigurableInvWrapperCapability;
@@ -28,6 +30,7 @@ import slimeknights.tconstruct.tables.menu.CraftingStationContainerMenu;
 import slimeknights.tconstruct.tables.network.UpdateCraftingRecipePacket;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 public class CraftingStationBlockEntity extends RetexturedTableBlockEntity implements ILazyCrafter {
   public static final Component UNCRAFTABLE = TConstruct.makeTranslation("gui", "crafting_station.uncraftable");
@@ -35,7 +38,7 @@ public class CraftingStationBlockEntity extends RetexturedTableBlockEntity imple
 
   /** Last crafted crafting recipe */
   @Nullable
-  private CraftingRecipe lastRecipe;
+  private ResourceLocation lastRecipe;
   /** Result inventory, lazy loads results */
   @Getter
   private final LazyResultContainer craftingResult;
@@ -67,75 +70,31 @@ public class CraftingStationBlockEntity extends RetexturedTableBlockEntity imple
     if (this.level == null || isEmpty()) {
       return ItemStack.EMPTY;
     }
-    // assume empty unless we learn otherwise
-    ItemStack result = ItemStack.EMPTY;
-    if (!this.level.isClientSide && this.level.getServer() != null) {
-      RecipeManager manager = this.level.getServer().getRecipeManager();
-
-      CraftingInput input = this.craftingInventory.asCraftInput();
-      // first, try the cached recipe
-      CraftingRecipe recipe = lastRecipe;
-      // if it does not match, find a new recipe
-      // note we intentionally have no player access during matches, that could lead to an unstable recipe
-      if (recipe == null || !recipe.matches(input, this.level)) {
-        recipe = manager.getRecipeFor(RecipeType.CRAFTING, input, this.level).map(holder -> holder.value()).orElse(null);
-      }
-
-      // if we have a recipe, fetch its result
-      if (recipe != null) {
-        result = recipe.assemble(input, level.registryAccess());
-
-        // sync if the recipe is different
-        if (recipe != lastRecipe) {
-          this.lastRecipe = recipe;
-          this.syncToRelevantPlayers(this::syncRecipe);
-        }
-      }
+    if (level.isClientSide) {
+      return getResultForPlayer(player);
     }
-    else if (this.lastRecipe != null) {
-      CraftingInput input = this.craftingInventory.asCraftInput();
-      if (this.lastRecipe.matches(input, this.level)) {
-        result = this.lastRecipe.assemble(input, level.registryAccess());
-      }
-    }
-    return result;
-  }
-
-  /**
-   * Gets the player sensitive crafting result, also validating the player has access to this recipe
-   * @param player  Player
-   * @return  Player sensitive result
-   */
-  public ItemStack getResultForPlayer(Player player) {
-    CraftingRecipe recipe = this.lastRecipe; // local variable just to prevent race conditions if the field changes, though that is unlikely
-
-    // try matches again now that we have player access
-    CraftingInput input = this.craftingInventory.asCraftInput();
-    if (recipe == null || this.level == null || !recipe.matches(input, level)) {
+    CraftingInput input = craftingInventory.asCraftInput();
+    var holder = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level, lastRecipe).orElse(null);
+    if (holder == null) {
       return ItemStack.EMPTY;
     }
+    if (!holder.id().equals(lastRecipe)) {
+      lastRecipe = holder.id();
+      syncToRelevantPlayers(this::syncRecipe);
+    }
+    return holder.value().assemble(input, level.registryAccess());
+  }
 
-    // check if the player has access to the recipe, if not give up
-    // Disabled because this is an absolute mess of logic, and the gain is rather small, treating this like a furnace instead
-    // note the gamerule is client side only anyways, so you would have to sync it, such as in the container
-    // if you want limited crafting, disable the crafting station, the design of the station is incompatible with the game rule and vanilla syncing
-//    if (!recipe.isDynamic() && world.getGameRules().getBoolean(GameRules.DO_LIMITED_CRAFTING)) {
-//      // mojang, why can't PlayerEntity just have a RecipeBook getter, why must I go through the sided classes? grr
-//      boolean locked;
-//      if (!world.isRemote) {
-//        locked = player instanceof ServerPlayerEntity && !((ServerPlayerEntity) player).getRecipeBook().isUnlocked(recipe);
-//      } else {
-//        locked = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> () -> player instanceof ClientPlayerEntity && !((ClientPlayerEntity) player).getRecipeBook().isUnlocked(recipe));
-//      }
-//      // if the player cannot craft this, block crafting
-//      if (locked) {
-//        ForgeHooks.setCraftingPlayer(null);
-//        return ItemStack.EMPTY;
-//      }
-//    }
-
-    ItemStack result = recipe.assemble(input, level.registryAccess());
-    return result;
+  /** Resolve the server's choice against the active recipe set, including after /reload. */
+  public ItemStack getResultForPlayer(@Nullable Player player) {
+    if (lastRecipe == null || level == null || isEmpty()) {
+      return ItemStack.EMPTY;
+    }
+    CraftingInput input = craftingInventory.asCraftInput();
+    return RecipeHelper.getRecipe(level.getRecipeManager(), lastRecipe, CraftingRecipe.class)
+      .filter(recipe -> recipe.matches(input, level))
+      .map(recipe -> recipe.assemble(input, level.registryAccess()))
+      .orElse(ItemStack.EMPTY);
   }
 
   /**
@@ -145,22 +104,36 @@ public class CraftingStationBlockEntity extends RetexturedTableBlockEntity imple
    * @param amount  Number of times crafted
    */
   public void takeResult(Player player, ItemStack result, int amount) {
-    CraftingRecipe recipe = this.lastRecipe; // local variable just to prevent race conditions if the field changes, though that is unlikely
-    if (recipe == null || this.level == null) {
+    if (lastRecipe == null || level == null || isEmpty()) {
       return;
     }
+    RecipeHolder<?> holder = level.getRecipeManager().byKey(lastRecipe).orElse(null);
+    CraftingInput.Positioned positioned = craftingInventory.asPositionedCraftInput();
+    CraftingInput input = positioned.input();
+    if (holder == null || !(holder.value() instanceof CraftingRecipe recipe) || !recipe.matches(input, level)) {
+      return;
+    }
+    result.onCraftedBy(level, player, amount);
+    EventHooks.firePlayerCraftingEvent(player, result, craftingInventory);
+    if (player instanceof ServerPlayer serverPlayer) {
+      serverPlayer.triggerRecipeCrafted(holder, craftingInventory.getItems());
+      if (!recipe.isSpecial()) {
+        serverPlayer.awardRecipes(List.of(holder));
+      }
+    }
 
-    // fire crafting events
-    // TODO 1.21: keep RecipeHolder in the cache so recipe book unlocks can be restored.
-    result.onCraftedBy(this.level, player, amount);
-    EventHooks.firePlayerCraftingEvent(player, result, this.craftingInventory);
-
-    // update all slots in the inventory
-    // remove remaining items
-    NonNullList<ItemStack> remaining = recipe.getRemainingItems(craftingInventory.asCraftInput());
-    for (int i = 0; i < remaining.size(); ++i) {
+    NonNullList<ItemStack> remaining;
+    CommonHooks.setCraftingPlayer(player);
+    try {
+      remaining = recipe.getRemainingItems(input);
+    } finally {
+      CommonHooks.setCraftingPlayer(null);
+    }
+    // CraftingInput is trimmed. Apply both costs and container items to the original grid.
+    for (int j = 0; j < input.size(); ++j) {
+      int i = (positioned.top() + j / input.width()) * craftingInventory.getWidth() + positioned.left() + j % input.width();
       ItemStack original = this.getItem(i);
-      ItemStack newStack = remaining.get(i);
+      ItemStack newStack = remaining.get(j);
 
       // if empty or size 1, set directly (decreases by 1)
       if (original.isEmpty() || original.getCount() == 1) {
@@ -175,7 +148,10 @@ public class CraftingStationBlockEntity extends RetexturedTableBlockEntity imple
         // directly update the slot
         this.setItem(i, original.copyWithCount(original.getCount() - 1));
         // otherwise, drop the item as the player
-        if (!newStack.isEmpty() && !player.getInventory().add(newStack)) {
+        if (!newStack.isEmpty()) {
+          player.getInventory().add(newStack);
+        }
+        if (!newStack.isEmpty()) {
           player.drop(newStack, false);
         }
       }
@@ -224,7 +200,7 @@ public class CraftingStationBlockEntity extends RetexturedTableBlockEntity imple
    * Updates the recipe from the server
    * @param recipe  New recipe
    */
-  public void updateRecipe(CraftingRecipe recipe) {
+  public void updateRecipe(ResourceLocation recipe) {
     this.lastRecipe = recipe;
     this.craftingResult.clearContent();
   }

@@ -3,6 +3,7 @@ package slimeknights.mantle.util;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonSyntaxException;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.MapCodec;
@@ -14,14 +15,14 @@ import net.minecraft.util.GsonHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.crafting.ICustomIngredient;
 import net.neoforged.neoforge.common.crafting.IngredientType;
-import net.neoforged.neoforge.common.conditions.FalseCondition;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import slimeknights.mantle.data.JsonCodec;
+import slimeknights.mantle.data.loadable.common.NBTLoadable;
 import slimeknights.mantle.recipe.ingredient.compat.AbstractIngredient;
+import slimeknights.mantle.recipe.ingredient.compat.IConditionSerializer;
 import slimeknights.mantle.recipe.ingredient.compat.IIngredientSerializer;
 
 import java.util.Arrays;
@@ -35,7 +36,12 @@ public final class CraftingHelper {
 
   private static final Map<Object, IngredientType<?>> INGREDIENT_TYPES_BY_SERIALIZER = new IdentityHashMap<>();
 
-  public static void register(Object serializer) {}
+  /** Legacy registration bridge; must be called during the condition codec registry event. */
+  public static void register(Object serializer) {
+    if (serializer instanceof IConditionSerializer<?> condition && !NeoForgeRegistries.CONDITION_SERIALIZERS.containsKey(condition.getID())) {
+      Registry.register(NeoForgeRegistries.CONDITION_SERIALIZERS, condition.getID(), condition.asCodec());
+    }
+  }
 
   @SuppressWarnings({"unchecked", "rawtypes"})
   public static void register(ResourceLocation id, Object serializer) {
@@ -51,12 +57,12 @@ public final class CraftingHelper {
         MapCodec.assumeMapUnsafe(new JsonCodec<>() {
           @Override
           public LegacyCustomIngredient deserialize(JsonElement element, DynamicOps<?> ops) {
-            return new LegacyCustomIngredient(asAbstractIngredient(ingredientSerializer.parse(GsonHelper.convertToJsonObject(element, "ingredient")), id), holder[0]);
+            return new LegacyCustomIngredient(asAbstractIngredient(ingredientSerializer.parse(GsonHelper.convertToJsonObject(element, "ingredient"), ops), id), holder[0]);
           }
 
           @Override
           public JsonElement serialize(LegacyCustomIngredient object, DynamicOps<?> ops) {
-            return object.ingredient().toJson();
+            return object.ingredient().toJson(ops);
           }
         }),
         StreamCodec.of(
@@ -84,7 +90,12 @@ public final class CraftingHelper {
   }
 
   public static ResourceLocation getID(Object serializer) {
-    return ResourceLocation.withDefaultNamespace("empty");
+    IngredientType<?> type = INGREDIENT_TYPES_BY_SERIALIZER.get(serializer);
+    ResourceLocation id = type == null ? null : NeoForgeRegistries.INGREDIENT_TYPES.getKey(type);
+    if (id == null) {
+      throw new IllegalStateException("Unregistered ingredient serializer " + serializer);
+    }
+    return id;
   }
 
   public static JsonObject serialize(ICondition condition) {
@@ -118,44 +129,50 @@ public final class CraftingHelper {
   }
 
   public static boolean processConditions(JsonObject json, String key, Object context) {
-    return !json.has(key) || processConditions(GsonHelper.getAsJsonArray(json, key), context);
+    if (!json.has(key)) {
+      return true;
+    }
+    JsonElement element = json.get(key);
+    if (element.isJsonArray()) {
+      return processConditions(element.getAsJsonArray(), context);
+    }
+    return getCondition(GsonHelper.convertToJsonObject(element, key)).test(conditionContext(context));
+  }
+
+  private static ICondition.IContext conditionContext(Object context) {
+    return context instanceof ICondition.IContext conditions ? conditions : ICondition.IContext.EMPTY;
   }
 
   public static boolean processConditions(JsonArray json, Object context) {
+    ICondition.IContext conditions = conditionContext(context);
     for (JsonElement element : json) {
-      if (!processCondition(element.getAsJsonObject())) {
+      if (!getCondition(GsonHelper.convertToJsonObject(element, "condition")).test(conditions)) {
         return false;
       }
     }
     return true;
   }
 
-  private static boolean processCondition(JsonObject json) {
-    String type = GsonHelper.getAsString(json, "type", "neoforge:true");
+  /** Support legacy Forge conditions, including nested logical operators, without mutating the input. */
+  private static void normalizeCondition(JsonObject condition) {
+    String type = GsonHelper.getAsString(condition, "type");
     if (type.startsWith("forge:")) {
       type = "neoforge:" + type.substring("forge:".length());
+      condition.addProperty("type", type);
     }
-    return switch (type) {
-      case "neoforge:true" -> true;
-      case "neoforge:false" -> false;
-      case "neoforge:not" -> !processCondition(GsonHelper.getAsJsonObject(json, "value"));
-      case "neoforge:and" -> processConditions(GsonHelper.getAsJsonArray(json, "values"), null);
-      case "neoforge:or" -> {
-        for (JsonElement element : GsonHelper.getAsJsonArray(json, "values")) {
-          if (processCondition(element.getAsJsonObject())) {
-            yield true;
-          }
-        }
-        yield false;
+    if ("neoforge:not".equals(type)) {
+      normalizeCondition(GsonHelper.getAsJsonObject(condition, "value"));
+    } else if ("neoforge:and".equals(type) || "neoforge:or".equals(type)) {
+      for (JsonElement child : GsonHelper.getAsJsonArray(condition, "values")) {
+        normalizeCondition(GsonHelper.convertToJsonObject(child, "condition"));
       }
-      case "neoforge:mod_loaded" -> ModList.get().isLoaded(GsonHelper.getAsString(json, "modid"));
-      case "neoforge:item_exists" -> BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(GsonHelper.getAsString(json, "item"))).isPresent();
-      default -> true;
-    };
+    }
   }
 
   public static ICondition getCondition(JsonObject json) {
-    return FalseCondition.INSTANCE;
+    JsonObject normalized = json.deepCopy();
+    normalizeCondition(normalized);
+    return ICondition.CODEC.parse(JsonOps.INSTANCE, normalized).getOrThrow(JsonSyntaxException::new);
   }
 
   public static Ingredient getIngredient(JsonElement element, boolean allowEmpty) {
@@ -171,9 +188,13 @@ public final class CraftingHelper {
   }
 
   public static ItemStack getItemStack(JsonObject json, boolean readNbt) {
-    Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(GsonHelper.getAsString(json, "item")));
-    int count = GsonHelper.getAsInt(json, "count", 1);
-    return new ItemStack(item, count);
+    ResourceLocation id = ResourceLocation.parse(GsonHelper.getAsString(json, "item"));
+    Item item = BuiltInRegistries.ITEM.getOptional(id).orElseThrow(() -> new JsonSyntaxException("Unknown item " + id));
+    ItemStack stack = new ItemStack(item, GsonHelper.getAsInt(json, "count", 1));
+    if (readNbt && json.has("nbt")) {
+      StackDataHelper.setTag(stack, NBTLoadable.ALLOW_STRING.getIfPresent(json, "nbt"));
+    }
+    return stack;
   }
 
   public record LegacyCustomIngredient(AbstractIngredient ingredient, IngredientType<?> type) implements ICustomIngredient {

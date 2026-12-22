@@ -11,6 +11,7 @@ import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.mantle.data.loadable.primitive.IntLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
+import slimeknights.mantle.util.PotionHelper;
 
 import javax.annotation.Nullable;
 import java.util.function.BiFunction;
@@ -26,7 +27,7 @@ public class FluidStackLoadable {
   /** Getter for an item from a stack */
   private static final Function<FluidStack,Fluid> FLUID_GETTER = FluidStack::getFluid;
   /** Checks if a stack can be serialized to a primitive, ignoring count */
-  private static final Predicate<FluidStack> COMPACT_NBT = stack -> true;
+  private static final Predicate<FluidStack> COMPACT_NBT = stack -> PotionHelper.getTag(stack) == null;
   /** Maps a fluid stack that may be empty to a strictly not empty one */
   private static final BiFunction<FluidStack,ErrorFactory,FluidStack> NOT_EMPTY = (stack, error) -> {
     if (stack.isEmpty()) {
@@ -40,8 +41,8 @@ public class FluidStackLoadable {
   private static final LoadableField<Fluid,FluidStack> FLUID = Loadables.FLUID.defaultField("fluid", Fluids.EMPTY, false, FLUID_GETTER);
   /** Field for fluid stack count that allows empty */
   private static final LoadableField<Integer,FluidStack> AMOUNT = IntLoadable.FROM_ZERO.requiredField("amount", FluidStack::getAmount);
-  /** Field for fluid stack count */
-  private static final LoadableField<CompoundTag,FluidStack> NBT = NBTLoadable.ALLOW_STRING.nullableField("nbt", stack -> null);
+  /** Legacy transfer and recipe data, including potion contents. */
+  private static final LoadableField<CompoundTag,FluidStack> NBT = NBTLoadable.ALLOW_STRING.nullableField("nbt", PotionHelper::getTag);
 
 
   /* Optional */
@@ -73,7 +74,7 @@ public class FluidStackLoadable {
     if (fluid == Fluids.EMPTY || amount <= 0) {
       return FluidStack.EMPTY;
     }
-    return new FluidStack(fluid, amount);
+    return PotionHelper.potionFluid(fluid, amount, nbt);
   }
 
   /** Creates a loadable for a stack with a single item */
@@ -90,7 +91,7 @@ public class FluidStackLoadable {
       throw new IllegalArgumentException("Amount must be positive, received " + amount);
     }
     return RecordLoadable.create(FLUID, NBT, (fluid, tag) -> makeStack(fluid, amount, tag))
-                         .compact(OPTIONAL_BUCKET, COMPACT_NBT);
+                         .compact(fixedSize(amount), COMPACT_NBT);
   }
 
   /** Creates a non-empty variant of the loadable */

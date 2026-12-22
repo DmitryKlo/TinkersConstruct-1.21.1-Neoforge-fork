@@ -3,6 +3,7 @@ package slimeknights.mantle.recipe.ingredient.compat;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.DynamicOps;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntComparators;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -57,6 +58,10 @@ public abstract class AbstractIngredient {
 
   public JsonElement toJson() {
     return JsonNull.INSTANCE;
+  }
+
+  public JsonElement toJson(DynamicOps<?> ops) {
+    return toJson();
   }
 
   protected void invalidate() {

@@ -60,7 +60,7 @@ public class ItemNameOutput extends ItemOutput {
         jsonResult.addProperty("count", count);
       }
       if (nbt != null) {
-        jsonResult.add("nbt", NBTLoadable.ALLOW_STRING.serialize(nbt));
+        jsonResult.add("nbt", NBTLoadable.ALLOW_STRING.serializeField(nbt));
       }
       return jsonResult;
     }

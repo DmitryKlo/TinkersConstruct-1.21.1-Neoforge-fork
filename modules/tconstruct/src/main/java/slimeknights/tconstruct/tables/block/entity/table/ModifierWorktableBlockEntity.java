@@ -128,6 +128,7 @@ public class ModifierWorktableBlockEntity extends RetexturedTableBlockEntity imp
   /** Gets the currently active recipe */
   @Nullable
   public IModifierWorktableRecipe getCurrentRecipe() {
+    craftingResult.checkRecipes();
     if (recipeValid == Boolean.TRUE) {
       return lastRecipe;
     }
@@ -161,6 +162,12 @@ public class ModifierWorktableBlockEntity extends RetexturedTableBlockEntity imp
     // if last recipe is not fetched, the buttons may be outdated
     getCurrentRecipe();
     return buttons;
+  }
+
+  @Override
+  public void onRecipesChanged() {
+    lastRecipe = null;
+    onSlotChanged(TINKER_SLOT);
   }
 
   /** Called when a slot changes to clear the current result */
@@ -214,8 +221,11 @@ public class ModifierWorktableBlockEntity extends RetexturedTableBlockEntity imp
     // run the recipe, will shrink inputs
     // run both sides for the sake of shift clicking
     this.inventoryWrapper.setPlayer(player);
-    this.lastRecipe.updateInputs(result, inventoryWrapper, getCurrentButtons().get(selectedModifierIndex), !level.isClientSide);
-    this.inventoryWrapper.setPlayer(null);
+    try {
+      this.lastRecipe.updateInputs(result, inventoryWrapper, getCurrentButtons().get(selectedModifierIndex), !level.isClientSide);
+    } finally {
+      this.inventoryWrapper.setPlayer(null);
+    }
 
     ItemStack tinkerable = this.getItem(TINKER_SLOT);
     if (!tinkerable.isEmpty()) {

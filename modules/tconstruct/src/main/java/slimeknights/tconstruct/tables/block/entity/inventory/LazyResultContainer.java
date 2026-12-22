@@ -4,8 +4,10 @@ import lombok.RequiredArgsConstructor;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 import javax.annotation.Nullable;
+import java.lang.ref.WeakReference;
 import java.util.Objects;
 
 /**
@@ -19,6 +21,21 @@ public class LazyResultContainer implements Container {
   /** Cache of the last result */
   @Nullable
   private ItemStack result = null;
+  private WeakReference<Object> recipeSet;
+
+  /** The manager replaces the immutable recipe collection on reload, even for an open table. */
+  public void checkRecipes() {
+    if (crafter instanceof BlockEntity table && table.getLevel() != null) {
+      var current = table.getLevel().getRecipeManager().getRecipes();
+      if (recipeSet == null) {
+        recipeSet = new WeakReference<>(current);
+      } else if (!recipeSet.refersTo(current)) {
+        recipeSet = new WeakReference<>(current);
+        clearContent();
+        crafter.onRecipesChanged();
+      }
+    }
+  }
 
   /**
    * Gets the result of this inventory, lazy loading it if not yet calculated. This result is not player sensitive.
@@ -36,6 +53,7 @@ public class LazyResultContainer implements Container {
   /** @deprecated use {@link #calcResult(Player)} or {@link #getResult()} */
   @Deprecated(forRemoval = true)
   public ItemStack getResult(@Nullable Player player) {
+    checkRecipes();
     if (result == null) {
       result = Objects.requireNonNull(crafter.calcResult(player), "Result cannot be null");
     }
@@ -132,6 +150,9 @@ public class LazyResultContainer implements Container {
    * Logic to get results for the lazy results inventory
    */
   public interface ILazyCrafter {
+    /** Discard any derived material, pattern or recipe references held outside the result slot. */
+    default void onRecipesChanged() {}
+
     /**
      * Calculates the recipe result
      * @param  player  Player entity. May be null if not supported.

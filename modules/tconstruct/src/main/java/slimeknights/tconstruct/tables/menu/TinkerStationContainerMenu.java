@@ -3,18 +3,17 @@ package slimeknights.tconstruct.tables.menu;
 import lombok.Getter;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.util.StringUtil;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
+import slimeknights.tconstruct.library.tools.helper.TooltipUtil;
 import slimeknights.tconstruct.library.tools.layout.LayoutSlot;
 import slimeknights.tconstruct.library.tools.layout.StationSlotLayout;
 import slimeknights.tconstruct.library.tools.layout.StationSlotLayoutLoader;
 import slimeknights.tconstruct.tables.TinkerTables;
 import slimeknights.tconstruct.tables.block.entity.table.TinkerStationBlockEntity;
-import slimeknights.tconstruct.tables.menu.slot.ArmorSlot;
 import slimeknights.tconstruct.tables.menu.slot.LazyResultSlot;
 import slimeknights.tconstruct.tables.menu.slot.TinkerStationSlot;
 
@@ -24,9 +23,13 @@ import java.util.Collections;
 import java.util.List;
 
 public class TinkerStationContainerMenu extends TabbedContainerMenu<TinkerStationBlockEntity> {
+  public static final int MAX_NAME_LENGTH = 50;
   @Getter
   private final List<Slot> inputSlots;
   private final LazyResultSlot resultSlot;
+  private String itemName = "";
+  private ItemStack namedSource = ItemStack.EMPTY;
+  private ItemStack namedPreview = ItemStack.EMPTY;
 
   /**
    * Standard constructor
@@ -40,7 +43,7 @@ public class TinkerStationContainerMenu extends TabbedContainerMenu<TinkerStatio
 
     // unfortunately, nothing works with no tile
     if (tile != null) {
-      tile.setItemName("");
+      tile.getCraftingResult().getResult();
       // send the player the current recipe, as we only sync to open containers
       tile.syncRecipe(inv.player);
 
@@ -52,7 +55,13 @@ public class TinkerStationContainerMenu extends TabbedContainerMenu<TinkerStatio
       }
 
       // add result slot, will fetch result cache
-      this.addSlot(this.resultSlot = new LazyResultSlot(tile.getCraftingResult(), 114, 38));
+      this.addSlot(this.resultSlot = new LazyResultSlot(tile.getCraftingResult(), 114, 38) {
+        @Override
+        public ItemStack getItem() {
+          ItemStack recipe = super.getItem();
+          return recipe == namedSource ? namedPreview : recipe;
+        }
+      });
       // set initial slot filters and activations
       setToolSelection(StationSlotLayoutLoader.getInstance().get(BuiltInRegistries.BLOCK.getKey(tile.getBlockState().getBlock())));
     }
@@ -62,11 +71,7 @@ public class TinkerStationContainerMenu extends TabbedContainerMenu<TinkerStatio
       this.inputSlots = Collections.emptyList();
     }
 
-    // add armor and offhand slots, for convenience
-    for (ArmorItem.Type slotType : ArmorItem.Type.values()) {
-      this.addSlot(new ArmorSlot(inv, slotType.getSlot(), 152, 20 + slotType.ordinal() * 18));
-    }
-    this.addSlot(new Slot(inv, 40, 132, 74).setBackground(InventoryMenu.BLOCK_ATLAS, InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD));
+    addEquipmentSlots(inv, 20);
 
     this.addInventorySlots();
   }
@@ -79,6 +84,33 @@ public class TinkerStationContainerMenu extends TabbedContainerMenu<TinkerStatio
    */
   public TinkerStationContainerMenu(int id, Inventory inv, FriendlyByteBuf buf) {
     this(id, inv, getTileEntityFromBuf(buf, TinkerStationBlockEntity.class));
+  }
+
+  /** The inventory is appended last, after the tool, inputs, result and equipment. */
+  public List<Slot> getPlayerInventorySlots() {
+    return List.copyOf(slots.subList(playerInventoryStart, slots.size()));
+  }
+
+  /** The station is shared, but a name belongs to one menu and one cached recipe result. */
+  public void setItemName(String name) {
+    if (tile == null || name.length() > MAX_NAME_LENGTH) {
+      return;
+    }
+    ItemStack recipe = tile.getCraftingResult().getResult();
+    name = StringUtil.filterText(name);
+    if (name.isBlank() || recipe.isEmpty() || tile.getInputCount() <= 4 && !tile.getItem(TinkerStationBlockEntity.TINKER_SLOT).isEmpty()) {
+      namedSource = namedPreview = ItemStack.EMPTY;
+      itemName = "";
+    } else {
+      namedSource = recipe;
+      namedPreview = recipe.copy();
+      itemName = name;
+      TooltipUtil.setDisplayName(namedPreview, name);
+    }
+  }
+
+  public String getItemName() {
+    return tile != null && tile.getCraftingResult().getResult() == namedSource ? itemName : "";
   }
 
   @Override
@@ -115,36 +147,13 @@ public class TinkerStationContainerMenu extends TabbedContainerMenu<TinkerStatio
 
   @Override
   public ItemStack quickMoveStack(Player player, int index) {
-    Slot slot = this.slots.get(index);
-    // fix issue on shift clicking from the result slot if the recipe result mismatches the displayed item
-    if (slot == resultSlot) {
-      if (tile != null && slot.hasItem()) {
-        // return the original result so shift click works
-        ItemStack original = slot.getItem().copy();
-        // but add the true result into the inventory
-        ItemStack result = original.copy();
-        // take the result before we put it in containers; lets events modify the stack
-        tile.onCraft(player, result, result.getCount());
-        boolean nothingDone = true;
-        if (!subContainers.isEmpty()) { // the sub container check does not do well with 0 sub containers
-          nothingDone = this.refillAnyContainer(result, this.subContainers);
-        }
-        nothingDone &= this.moveToPlayerInventory(result);
-        if (!subContainers.isEmpty()) {
-          nothingDone &= this.moveToAnyContainer(result, this.subContainers);
-        }
-        // if successfully added to an inventory, update
-        if (!nothingDone) {
-          if (!result.isEmpty()) {
-            player.drop(result, false);
-          }
-          tile.getCraftingResult().clearContent();
-          return original;
-        }
-      }
-      return ItemStack.EMPTY;
-    } else {
+    if (slots.get(index) != resultSlot) {
       return super.quickMoveStack(player, index);
     }
+    if (tile == null || !resultSlot.hasItem()) {
+      return ItemStack.EMPTY;
+    }
+    ItemStack result = resultSlot.getItem().copy();
+    return quickCraft(player, result, () -> tile.getCraftingResult().craftResult(player, result, result.getCount()));
   }
 }

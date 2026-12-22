@@ -16,6 +16,7 @@ import slimeknights.mantle.data.loadable.primitive.IntLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.mantle.recipe.helper.FluidOutput;
 import slimeknights.mantle.recipe.helper.LoadableRecipeSerializer;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.common.config.Config;
 import slimeknights.tconstruct.library.recipe.melting.IMeltingContainer.OreRateType;
 import slimeknights.tconstruct.smeltery.TinkerSmeltery;
@@ -37,13 +38,18 @@ public class MeltingRecipe implements IMeltingRecipe {
   /** Loader instance */
   public static final RecordLoadable<MeltingRecipe> LOADER = RecordLoadable.create(ContextKey.ID.requiredField(), LoadableRecipeSerializer.RECIPE_GROUP, INPUT, OUTPUT, TEMPERATURE, TIME, BYPRODUCTS, MeltingRecipe::new);
 
-  @Getter
   private final ResourceLocation id;
+
+  public ResourceLocation getId() {
+    return RecipeHelper.getRecipeId(this, id);
+  }
+
   @Getter
   protected final String group;
   @Getter
   protected final Ingredient input;
   protected final FluidOutput output;
+  final boolean addLookup;
   @Getter
   protected final int temperature;
   /** Number of "steps" needed to melt this, by default lava increases steps by 1 every 4 ticks (5 a second) */
@@ -65,9 +71,7 @@ public class MeltingRecipe implements IMeltingRecipe {
     this.temperature = temperature;
     this.time = time;
     this.byproducts = byproducts;
-    if (addLookup) {
-      MeltingRecipeLookup.addMeltingFluid(input, output, temperature);
-    }
+    this.addLookup = addLookup;
   }
 
   @Override

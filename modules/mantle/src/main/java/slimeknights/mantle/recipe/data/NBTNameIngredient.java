@@ -2,6 +2,7 @@ package slimeknights.mantle.recipe.data;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.DynamicOps;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -49,6 +50,11 @@ public class NBTNameIngredient extends StrictNBTIngredient {
   @Override
   public boolean test(@Nullable ItemStack stack) {
     throw new UnsupportedOperationException();
+  }
+
+  @Override
+  public JsonElement toJson(DynamicOps<?> ops) {
+    return toJson();
   }
 
   @Override

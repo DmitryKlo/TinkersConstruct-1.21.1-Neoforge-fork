@@ -110,9 +110,10 @@ public class TooltipUtil {
       CompoundTag tag = StackDataHelper.getTag(tool);
       if (tag != null) {
         tag.remove(KEY_NAME);
+        StackDataHelper.setTag(tool, tag);
       }
     } else {
-      StackDataHelper.getOrCreateTag(tool).putString(KEY_NAME, name);
+      StackDataHelper.updateTag(tool, data -> data.putString(KEY_NAME, name));
       tool.remove(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
     }
   }

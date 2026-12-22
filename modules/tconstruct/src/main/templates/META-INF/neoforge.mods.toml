@@ -29,7 +29,7 @@ issueTrackerURL="https://github.com/DmitryKlo/TinkersConstruct-1.21.1-Neoforge-f
 [[dependencies.${mod_id}]]
     modId="mantle"
     type="required"
-    versionRange="[0,)"
+    versionRange="[${mantle_version},)"
     ordering="AFTER"
     side="BOTH"
 
@@ -38,4 +38,11 @@ issueTrackerURL="https://github.com/DmitryKlo/TinkersConstruct-1.21.1-Neoforge-f
     type="optional"
     versionRange="[0,)"
     ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="kubejs"
+    type="optional"
+    versionRange="[2101.7.2,)"
+    ordering="AFTER"
     side="BOTH"

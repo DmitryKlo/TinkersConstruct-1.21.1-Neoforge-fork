@@ -4,6 +4,9 @@ license="${mod_license}"
 issueTrackerURL="https://github.com/DmitryKlo/TinkersConstruct-1.21.1-Neoforge-fork/issues"
 logoFile="Mantle.png"
 
+[[mixins]]
+    config="mantle.mixins.json"
+
 [[mods]]
     modId="${mod_id}"
     version="${mod_version}"

@@ -10,9 +10,7 @@ import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.data.loadable.primitive.StringLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +29,6 @@ public record LootTableInjection(ResourceLocation name, List<LootPoolInjection> 
    * Record holding a list of entries to inject into the given pool
    */
   public record LootPoolInjection(String name, LootPoolEntryContainer[] entries) {
-    private static final Field ENTRIES_FIELD = findEntriesField();
     public static final RecordLoadable<LootPoolInjection> LOADABLE = RecordLoadable.create(
       StringLoadable.DEFAULT.requiredField("name", LootPoolInjection::name),
       Loadables.LOOT_ENTRY.list(1).requiredField("entries", pool -> List.of(pool.entries)),
@@ -43,44 +40,19 @@ public record LootTableInjection(ResourceLocation name, List<LootPoolInjection> 
 
     /** Injects this into the given loot pool */
     public void inject(LootTable table) {
+      tryInject(table);
+    }
+
+    boolean tryInject(LootTable table) {
       LootPool pool = table.getPool(name);
-      //noinspection ConstantConditions method is annotated wrongly
-      if (pool != null) {
-        setEntries(pool, getEntries(pool));
-      } else {
-        Mantle.logger.warn("Failed to inject loot into {} pool {}", table.getLootTableId(), name);
+      if (pool == null || pool.isFrozen()) {
+        Mantle.logger.warn("Failed to inject loot into {} pool {}: {}", table.getLootTableId(), name, pool == null ? "not found" : "frozen");
+        return false;
       }
-    }
-
-    private static Field findEntriesField() {
-      for (String name : List.of("entries", "f_79023_")) {
-        try {
-          Field field = LootPool.class.getDeclaredField(name);
-          field.setAccessible(true);
-          return field;
-        } catch (NoSuchFieldException ignored) {
-        }
-      }
-      throw new IllegalStateException("Unable to find LootPool entries field");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<LootPoolEntryContainer> getEntries(LootPool pool) {
-      try {
-        return (List<LootPoolEntryContainer>)ENTRIES_FIELD.get(pool);
-      } catch (IllegalAccessException e) {
-        throw new IllegalStateException("Unable to access LootPool entries field", e);
-      }
-    }
-
-    private void setEntries(LootPool pool, List<LootPoolEntryContainer> current) {
-      try {
-        List<LootPoolEntryContainer> mutable = new ArrayList<>(current);
-        mutable.addAll(Arrays.asList(entries));
-        ENTRIES_FIELD.set(pool, mutable);
-      } catch (IllegalAccessException e) {
-        throw new IllegalStateException("Unable to replace LootPool entries field", e);
-      }
+      List<LootPoolEntryContainer> combined = new ArrayList<>(pool.entries);
+      Collections.addAll(combined, entries);
+      pool.entries = List.copyOf(combined);
+      return true;
     }
   }
 

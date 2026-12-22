@@ -6,15 +6,17 @@ import net.minecraft.world.item.Tiers;
 import net.minecraft.world.level.block.state.BlockState;
 
 import javax.annotation.Nullable;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
 public final class TierSortingRegistry {
+  // Enum order puts gold after diamond, but it must not override a stone or better head.
+  private static final List<Tier> SORTED = List.of(Tiers.WOOD, Tiers.GOLD, Tiers.STONE, Tiers.IRON, Tiers.DIAMOND, Tiers.NETHERITE);
+
   private TierSortingRegistry() {}
 
   public static List<Tier> getSortedTiers() {
-    return Arrays.asList(Tiers.values());
+    return SORTED;
   }
 
   @Nullable

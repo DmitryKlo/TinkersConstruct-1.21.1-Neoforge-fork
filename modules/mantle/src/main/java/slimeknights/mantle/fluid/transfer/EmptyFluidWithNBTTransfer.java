@@ -10,6 +10,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.recipe.helper.FluidOutput;
 import slimeknights.mantle.recipe.helper.ItemOutput;
+import slimeknights.mantle.util.PotionHelper;
 
 /** Fluid transfer info that empties a fluid from an item, copying the fluid's NBT to the stack */
 public class EmptyFluidWithNBTTransfer extends EmptyFluidContainerTransfer {
@@ -26,8 +27,8 @@ public class EmptyFluidWithNBTTransfer extends EmptyFluidContainerTransfer {
 
   @Override
   protected FluidStack getFluid(ItemStack stack) {
-    // TODO: merge NBT?
-    return new FluidStack(fluid.get().getFluid(), fluid.getAmount());
+    FluidStack output = fluid.get();
+    return output.isEmpty() ? FluidStack.EMPTY : PotionHelper.withTag(output, PotionHelper.getContainerTag(stack));
   }
 
   @Override

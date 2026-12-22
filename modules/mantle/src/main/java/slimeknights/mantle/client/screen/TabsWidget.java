@@ -25,8 +25,6 @@ public class TabsWidget extends Widget {
   protected List<ItemStack> icons = Lists.newArrayList();
 
   private final MultiModuleScreen<?> parent;
-  private boolean clicked = false;
-  private boolean leftMouseDown = false;
 
   public TabsWidget(MultiModuleScreen<?> parent, ElementScreen tabLeft, ElementScreen tabCenter, ElementScreen tabRight, ElementScreen activeLeft, ElementScreen activeCenter, ElementScreen activeRight) {
     this.parent = parent;
@@ -52,60 +50,19 @@ public class TabsWidget extends Widget {
 
   @Override
   public void handleMouseClicked(int mouseX, int mouseY, int mouseButton) {
-    if (mouseButton == 0) {
-      this.leftMouseDown = true;
+    update(mouseX, mouseY);
+    if (mouseButton == 0 && highlighted >= 0) {
+      selected = highlighted;
     }
-  }
-
-  @Override
-  public void handleMouseReleased() {
-    this.leftMouseDown = false;
   }
 
   public void update(int mouseX, int mouseY) {
-    // did we click on a tab?
-    mouseX -= this.xPos;
-    mouseY -= this.yPos;
-
-    // update highlighted
-    this.highlighted = -1;
-
-    if (mouseY >= 0 && mouseY <= this.tab[1].h) {
-      // which one did we click?
-      int x = 0;
-
-      for (int i = 0; i < this.icons.size(); i++) {
-        // clicking on spacing has no effect
-        if (mouseX >= x && mouseX < x + this.tab[1].w) {
-          this.highlighted = i;
-          break;
-        }
-
-        x += this.tab[1].w;
-        x += this.spacing;
-      }
-    }
-
-    // already clicked
-    if (this.clicked) {
-      // still clicking
-      if (!this.leftMouseDown) {
-        this.clicked = false;
-      }
-      return;
-    }
-    // new click
-    else if (this.leftMouseDown) {
-      this.clicked = true;
-    }
-    // no click - do nothing
-    else {
-      return;
-    }
-
-    // was a new click, select highlighted
-    if (this.highlighted > -1) {
-      this.selected = this.highlighted;
+    int x = mouseX - xPos;
+    int y = mouseY - yPos - yOffset;
+    int step = tab[1].w + spacing;
+    highlighted = -1;
+    if (x >= 0 && y >= 0 && y < tab[1].h && x % step < tab[1].w && x / step < icons.size()) {
+      highlighted = x / step;
     }
   }
 

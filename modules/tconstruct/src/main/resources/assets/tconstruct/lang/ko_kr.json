@@ -1793,7 +1793,7 @@
   "modifier.tconstruct.trick_quiver": "속임수 화살통",
   "modifier.tconstruct.trick_quiver.flavor": "호크아이처럼 멋지게",
   "modifier.tconstruct.trick_quiver.description": "활에 전환 가능한 세 개의 화살 슬롯을 추가합니다. 좌클릭으로 선택, 웅크리고 좌클릭으로 열 수 있습니다",
-  "modifier.tconstruct.trick_quiver.disabled": "속임수 화살통: 비활성화됨",
+  "modifier.tconstruct.trick_quiver.disabled": "%s: 비활성화됨",
   "modifier.tconstruct.trick_quiver.empty": "속임수 화살집: %s번째 칸에 사용 가능한 화살이 없음. 일반 화살을 사용합니다",
   "modifier.tconstruct.trick_quiver.selected": "속임수 화살집: %s번째 칸에서 %s을(를) 선택했습니다",
   "modifier.tconstruct.crystalshot": "수정 화살",
@@ -2581,7 +2581,7 @@
   "recipe.tconstruct.modifier.not_enough_slot": "이 수식어를 추가하려면 최소 1개의 %s 슬롯이 필요합니다",
   "recipe.tconstruct.modifier.not_enough_slots": "이 수식어를 추가하려면 최소 %s개의 %s 슬롯이 필요합니다",
   "recipe.tconstruct.modifier.validate_slots": "변경하게 되면 %s 슬롯이 적어져, 변경할 수 없습니다",
-  "recipe.tconstruct.modifier.min_level": "이 제작법은 도구가 최소 %s레벨 %s을(를) 가지고 있어야 합니다",
+  "recipe.tconstruct.modifier.min_level": "이 제작법을 적용하려면 도구에 최소 %s이(가) 필요합니다 (특성 제외)",
   "recipe.tconstruct.modifier.max_level": "%s 수식어는 최대 %s등급까지만 적용할 수 있습니다",
   "recipe.tconstruct.modifier.requirements_error": "도구의 한 수식어가 잘못되었습니다. 모드팩 제작자에게 문의해주세요.",
 

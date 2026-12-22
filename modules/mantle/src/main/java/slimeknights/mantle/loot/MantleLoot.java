@@ -46,9 +46,9 @@ public class MantleLoot {
   /** Condition for global loot modifiers that ensures a context set is present. Useful to check if we are in a specific context like entity. */
   public static LootItemConditionType HAS_CONTEXT_SET;
   /** Function to add block entity texture to a dropped item */
-  public static LootItemFunctionType RETEXTURED_FUNCTION;
+  public static LootItemFunctionType<RetexturedLootFunction> RETEXTURED_FUNCTION;
   /** Function to add a fluid to an item fluid capability */
-  public static LootItemFunctionType SET_FLUID_FUNCTION;
+  public static LootItemFunctionType<SetFluidLootFunction> SET_FLUID_FUNCTION;
   /** Entry to pull a value from a tag preference */
   public static LootPoolEntryType TAG_PREFERENCE;
 
@@ -89,7 +89,7 @@ public class MantleLoot {
    * @param serializer  Loot function serializer
    * @return  Registered loot function
    */
-  private static LootItemFunctionType registerFunction(String name, MapCodec<? extends LootItemFunction> serializer) {
-    return Registry.register(BuiltInRegistries.LOOT_FUNCTION_TYPE, Mantle.getResource(name), new LootItemFunctionType(serializer));
+  private static <T extends LootItemFunction> LootItemFunctionType<T> registerFunction(String name, MapCodec<T> serializer) {
+    return Registry.register(BuiltInRegistries.LOOT_FUNCTION_TYPE, Mantle.getResource(name), new LootItemFunctionType<>(serializer));
   }
 }

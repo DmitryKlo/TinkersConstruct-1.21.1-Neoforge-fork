@@ -4,7 +4,6 @@ import lombok.Getter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -34,11 +33,10 @@ public class ProxyTankBlockEntity extends MantleBlockEntity implements IFluidTan
   }
 
   private int calculateComparatorStrength() {
-    int capacity = itemTank.getTankCapacity(0);
-    if (capacity == 0) {
+    if (itemTank.getTanks() == 0) {
       return 0;
     }
-    return 1 + 14 * itemTank.getFluidInTank(0).getAmount() / capacity;
+    return ITankBlockEntity.comparatorStrength(itemTank.getFluidInTank(0).getAmount(), itemTank.getTankCapacity(0));
   }
 
   public int getComparatorStrength() {
@@ -102,9 +100,8 @@ public class ProxyTankBlockEntity extends MantleBlockEntity implements IFluidTan
   @Override
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.loadAdditional(tag, registries);
-    if (tag.contains(TAG_ITEM, Tag.TAG_COMPOUND)) {
-      itemTank.readFromNBT(tag.getCompound(TAG_ITEM));
-    }
+    itemTank.readFromNBT(tag.getCompound(TAG_ITEM), registries);
+    lastStrength = -1;
   }
 
   @Override

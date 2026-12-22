@@ -151,7 +151,7 @@ public record ArmorStatModule(TinkerDataKey<Float> key, LevelingValue amount, bo
    */
   public static float getStat(Entity living, TinkerDataKey<Float> key) {
     TinkerDataCapability.Holder data = living.getCapability(TinkerDataCapability.CAPABILITY);
-    return data != null ? data.get(key) : 0f;
+    return data != null ? data.get(key, 0f) : 0f;
   }
 
 

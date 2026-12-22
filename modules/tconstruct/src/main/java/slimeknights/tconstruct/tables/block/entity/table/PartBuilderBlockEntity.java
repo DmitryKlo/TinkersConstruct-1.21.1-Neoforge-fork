@@ -68,6 +68,7 @@ public class PartBuilderBlockEntity extends RetexturedTableBlockEntity implement
    * @return  List of recipes for the current inputs
    */
   protected Map<Pattern,IPartBuilderRecipe> getCurrentRecipes() {
+    craftingResult.checkRecipes();
     if (level == null) {
       return Collections.emptyMap();
     }
@@ -96,6 +97,7 @@ public class PartBuilderBlockEntity extends RetexturedTableBlockEntity implement
 
   /** Gets the list of sorted buttons */
   public List<Pattern> getSortedButtons() {
+    craftingResult.checkRecipes();
     if (level == null) {
       return Collections.emptyList();
     }
@@ -107,6 +109,7 @@ public class PartBuilderBlockEntity extends RetexturedTableBlockEntity implement
 
   /** Gets the index of the selected pattern */
   public int getSelectedIndex() {
+    craftingResult.checkRecipes();
     if (selectedPatternIndex == -2) {
       if (selectedPattern != null) {
         selectedPatternIndex = getSortedButtons().indexOf(selectedPattern);
@@ -145,7 +148,14 @@ public class PartBuilderBlockEntity extends RetexturedTableBlockEntity implement
    */
   @Nullable
   public IMaterialValue getMaterialRecipe() {
+    craftingResult.checkRecipes();
     return inventoryWrapper.getMaterial();
+  }
+
+  @Override
+  public void onRecipesChanged() {
+    inventoryWrapper.refreshMaterial();
+    refresh(true);
   }
 
   /** If true, hides the uncraftable error message on the screen */

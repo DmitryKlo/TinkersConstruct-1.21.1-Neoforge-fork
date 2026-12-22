@@ -47,7 +47,7 @@ public class SetFluidLootFunction extends LootItemConditionalFunction {
   }
 
   @Override
-  public LootItemFunctionType getType() {
+  public LootItemFunctionType<SetFluidLootFunction> getType() {
     return MantleLoot.SET_FLUID_FUNCTION;
   }
 

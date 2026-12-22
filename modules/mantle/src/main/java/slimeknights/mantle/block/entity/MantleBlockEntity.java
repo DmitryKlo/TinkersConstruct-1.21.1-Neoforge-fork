@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import slimeknights.mantle.util.RegistryHelper;
 
 import javax.annotation.Nullable;
 
@@ -25,12 +26,9 @@ public class MantleBlockEntity extends BlockEntity {
    * Marks the chunk dirty without performing comparator updates (twice!!) or block state checks
    * Used since most of our markDirty calls only adjust TE data
    */
-  @SuppressWarnings("deprecation")
   public void setChangedFast() {
-    if (level != null) {
-      if (level.hasChunkAt(worldPosition)) {
-        level.getChunkAt(worldPosition).setUnsaved(true);
-      }
+    if (level != null && level.isLoaded(worldPosition)) {
+      level.getChunkAt(worldPosition).setUnsaved(true);
     }
   }
   
@@ -58,16 +56,36 @@ public class MantleBlockEntity extends BlockEntity {
    */
   protected void saveSynced(CompoundTag nbt) {}
 
+  @Nullable
+  private HolderLookup.Provider savingRegistries;
+
+  /** Use the caller's registry context, including before the block entity is attached to a level. */
+  public HolderLookup.Provider serializationRegistries() {
+    if (savingRegistries != null) return savingRegistries;
+    return level != null ? level.registryAccess() : RegistryHelper.activeRegistries();
+  }
+
+  /** Scope the provider to the existing one-argument hook, including nested saves. */
+  private void saveSynced(CompoundTag nbt, HolderLookup.Provider registries) {
+    HolderLookup.Provider previous = savingRegistries;
+    savingRegistries = registries;
+    try {
+      saveSynced(nbt);
+    } finally {
+      savingRegistries = previous;
+    }
+  }
+
   @Override
   public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
     CompoundTag nbt = new CompoundTag();
-    saveSynced(nbt);
+    saveSynced(nbt, registries);
     return nbt;
   }
 
   @Override
   public void saveAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
     super.saveAdditional(nbt, registries);
-    saveSynced(nbt);
+    saveSynced(nbt, registries);
   }
 }

@@ -116,7 +116,7 @@ public class AlloyerBlockEntity extends NameableBlockEntity implements ITankBloc
   @Override
   public void saveSynced(CompoundTag tag) {
     super.saveSynced(tag);
-    tag.put(NBTTags.TANK, tank.writeToNBT(level.registryAccess(), new CompoundTag()));
+    tag.put(NBTTags.TANK, tank.writeToNBT(serializationRegistries(), new CompoundTag()));
   }
 
   @Override

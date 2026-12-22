@@ -1,10 +1,10 @@
 package slimeknights.tconstruct.smeltery.block.entity.tank;
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import slimeknights.mantle.util.RegistryHelper;
 import slimeknights.tconstruct.smeltery.block.entity.ChannelBlockEntity;
 
 import javax.annotation.Nonnull;
@@ -84,10 +84,10 @@ public class ChannelTank extends FluidTank {
 	}
 
 	public FluidTank readFromNBT(CompoundTag nbt) {
-		return readFromNBT(RegistryAccess.EMPTY, nbt);
+		return readFromNBT(RegistryHelper.activeRegistries(), nbt);
 	}
 
 	public CompoundTag writeToNBT(CompoundTag nbt) {
-		return writeToNBT(RegistryAccess.EMPTY, nbt);
+		return writeToNBT(RegistryHelper.activeRegistries(), nbt);
 	}
 }

@@ -2,13 +2,12 @@ package slimeknights.tconstruct.smeltery.block.entity.module;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
 import slimeknights.mantle.block.entity.MantleBlockEntity;
 import slimeknights.tconstruct.common.network.InventorySlotSyncPacket;
 import slimeknights.tconstruct.common.network.TinkerNetwork;
@@ -17,7 +16,7 @@ import slimeknights.tconstruct.library.recipe.melting.IMeltingContainer;
 import slimeknights.tconstruct.library.recipe.melting.IMeltingRecipe;
 
 import javax.annotation.Nullable;
-import java.util.Optional;
+import java.lang.ref.WeakReference;
 import java.util.function.Predicate;
 
 /**
@@ -53,8 +52,9 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
   @Getter
   private int requiredTemp = 0;
 
-  /** Last recipe this slot contained */
   private IMeltingRecipe lastRecipe;
+  // RecipeManager replaces its immutable collection both on reload and replaceRecipes().
+  private WeakReference<Object> recipeSet;
 
   /** Current item in this slot */
   @Getter
@@ -72,6 +72,14 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
     currentTime = 0;
     requiredTime = 0;
     requiredTemp = 0;
+  }
+
+  /** Reset during deserialization without changing the level or sending packets. */
+  void clear() {
+    stack = ItemStack.EMPTY;
+    lastRecipe = null;
+    recipeSet = null;
+    resetRecipe();
   }
 
   /**
@@ -94,17 +102,7 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
 
     // update stack and heat required
     this.stack = newStack;
-    int newTime = 0;
-    int newTemp = 0;
-    if(!stack.isEmpty()) {
-      IMeltingRecipe recipe = findRecipe();
-      if (recipe != null) {
-        newTime = recipe.getTime(this) * 10;
-        newTemp = recipe.getTemperature(this);
-      }
-    }
-    requiredTime = newTime;
-    requiredTemp = newTemp;
+    updateRecipe(world);
     parent.setChangedFast();
   }
 
@@ -115,6 +113,7 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
    * @return  True if this slot has an item it can heat
    */
   public boolean canHeatItem(int temperature) {
+    refreshRecipe();
     // must have a recipe and an item
     if (requiredTime > 0) {
       if (stack.isEmpty()) {
@@ -133,7 +132,7 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
    */
   public void heatItem(int temperature, int rate) {
     // if the slot is able to be heated, heat it
-    if (currentTime == NO_SPACE || canHeatItem(temperature)) {
+    if (canHeatItem(temperature) || currentTime == NO_SPACE) {
       // if we are done, cook item
       if (currentTime == NO_SPACE || currentTime >= requiredTime) {
         if (onItemFinishedHeating()) {
@@ -149,6 +148,7 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
    * Cools down the item, reversing the recipe progress
    */
   public void coolItem() {
+    refreshRecipe();
     // if done heating but no space, try placing into the smeltery,
     // cooling done that already finished smelting causes the smeltery to constantly drain fuel
     if (currentTime == NO_SPACE) {
@@ -157,37 +157,42 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
       }
       // if the item is heated, cool down rapidly
     } else if (currentTime > 0 && requiredTime > 0) {
-      currentTime -= 5;
+      currentTime = Math.max(0, currentTime - 5);
     }
   }
 
-  /**
-   * Finds a melting recipe
-   * @return  Melting recipe found, or null if no match
-   */
-  @Nullable
-  private IMeltingRecipe findRecipe() {
+  private void refreshRecipe() {
     Level world = parent.getLevel();
-    if (world == null) {
-      return null;
+    if (!stack.isEmpty() && world != null && !world.isClientSide &&
+        (recipeSet == null || !recipeSet.refersTo(world.getRecipeManager().getRecipes()))) {
+      updateRecipe(world);
     }
+  }
 
-    // first, try last recipe for the slot
-    IMeltingRecipe last = lastRecipe;
-    if (last != null && last.matches(this, world)) {
-      return last;
+  private void updateRecipe(@Nullable Level world) {
+    IMeltingRecipe previous = lastRecipe;
+    if (stack.isEmpty() || world == null) {
+      lastRecipe = null;
+      recipeSet = null;
+      resetRecipe();
+      return;
     }
-    // if that fails, try to find a new recipe. The 1.21 RecipeManager cached lookup can miss
-    // custom melting inputs, so scan the registered melting type directly.
-    Optional<IMeltingRecipe> newRecipe = world.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.MELTING.get()).stream()
-      .map(holder -> holder.value())
-      .filter(recipe -> recipe.matches(this, world))
-      .findFirst();
-    if (newRecipe.isPresent()) {
-      lastRecipe = newRecipe.get();
-      return lastRecipe;
+    var manager = world.getRecipeManager();
+    recipeSet = new WeakReference<>(manager.getRecipes());
+    lastRecipe = manager.getRecipeFor(TinkerRecipeTypes.MELTING.get(), this, world)
+      .map(holder -> holder.value()).orElse(null);
+    if (lastRecipe == null) {
+      resetRecipe();
+    } else {
+      int time = lastRecipe.getTime(this) * 10;
+      int temp = lastRecipe.getTemperature(this);
+      // A different recipe cannot inherit a previous recipe's ready-to-pour state.
+      if ((previous != null && previous != lastRecipe) || requiredTime != time || requiredTemp != temp) {
+        currentTime = 0;
+      }
+      requiredTime = time;
+      requiredTemp = temp;
     }
-    return null;
   }
 
   /**
@@ -195,7 +200,7 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
    * @return  True if the slot should clear its state
    */
   private boolean onItemFinishedHeating() {
-    IMeltingRecipe recipe = findRecipe();
+    IMeltingRecipe recipe = lastRecipe;
     if (recipe == null) {
       return true;
     }
@@ -210,14 +215,21 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
     return false;
   }
 
+  public CompoundTag writeToTag() {
+    return writeToTag(parent.serializationRegistries());
+  }
+
+  public void readFromTag(CompoundTag nbt) {
+    readFromTag(nbt, parent.serializationRegistries());
+  }
+
   /**
    * Writes this module to NBT
    * @return  Module in NBT
    */
-  public CompoundTag writeToTag() {
+  public CompoundTag writeToTag(HolderLookup.Provider registries) {
     CompoundTag nbt = new CompoundTag();
     if (!stack.isEmpty()) {
-      RegistryAccess registries = parent.getLevel() != null ? parent.getLevel().registryAccess() : RegistryAccess.EMPTY;
       if (stack.save(registries, nbt) instanceof CompoundTag savedStack) {
         nbt = savedStack;
       }
@@ -232,11 +244,13 @@ public class MeltingModule implements IMeltingContainer, ContainerData {
    * Reads this module from NBT
    * @param nbt  NBT
    */
-  public void readFromTag(CompoundTag nbt) {
-    RegistryAccess registries = parent.getLevel() != null ? parent.getLevel().registryAccess() : RegistryAccess.EMPTY;
+  public void readFromTag(CompoundTag nbt, HolderLookup.Provider registries) {
+    lastRecipe = null;
+    recipeSet = null;
     stack = nbt.contains("id", Tag.TAG_STRING) ? ItemStack.parseOptional(registries, nbt) : ItemStack.EMPTY;
     if (!stack.isEmpty()) {
       currentTime = nbt.getInt(TAG_CURRENT_TIME);
+      if (currentTime < NO_SPACE) currentTime = 0;
       requiredTime = nbt.getInt(TAG_REQUIRED_TIME);
       requiredTemp = nbt.getInt(TAG_REQUIRED_TEMP);
     } else {

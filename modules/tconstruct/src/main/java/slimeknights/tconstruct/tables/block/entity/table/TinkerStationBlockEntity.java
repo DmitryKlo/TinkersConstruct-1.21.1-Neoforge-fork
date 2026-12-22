@@ -22,6 +22,7 @@ import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import org.apache.commons.lang3.StringUtils;
 import slimeknights.mantle.util.RetexturedHelper;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.SoundUtils;
 import slimeknights.tconstruct.common.Sounds;
@@ -148,7 +149,17 @@ public class TinkerStationBlockEntity extends RetexturedTableBlockEntity impleme
   /* Crafting */
 
   @Override
+  public void onRecipesChanged() {
+    inventoryWrapper.clearRecipeCache();
+    lastRecipe = null;
+    if (level != null && level.isClientSide && lastRecipeId != null) {
+      lastRecipe = RecipeHelper.getRecipe(level.getRecipeManager(), lastRecipeId, ITinkerStationRecipe.class).orElse(null);
+    }
+  }
+
+  @Override
   public ItemStack calcResult(@Nullable Player player) {
+    craftingResult.checkRecipes();
     if (this.level == null) {
       return ItemStack.EMPTY;
     }
@@ -160,17 +171,10 @@ public class TinkerStationBlockEntity extends RetexturedTableBlockEntity impleme
     if (!this.level.isClientSide && this.level.getServer() != null) {
       RecipeManager manager = this.level.getServer().getRecipeManager();
 
-      // first, try the cached recipe
-      ITinkerStationRecipe recipe = lastRecipe;
-      ResourceLocation recipeId = lastRecipeId;
-      // if it does not match, find a new recipe
-      if (recipe == null || !recipe.matches(this.inventoryWrapper, this.level)) {
-        RecipeHolder<ITinkerStationRecipe> holder = manager
-          .getRecipeFor(TinkerRecipeTypes.TINKER_STATION.get(), this.inventoryWrapper, this.level)
-          .orElse(null);
-        recipe = holder == null ? null : holder.value();
-        recipeId = holder == null ? null : holder.id();
-      }
+      RecipeHolder<ITinkerStationRecipe> holder = manager
+        .getRecipeFor(TinkerRecipeTypes.TINKER_STATION.get(), inventoryWrapper, level, lastRecipeId).orElse(null);
+      ITinkerStationRecipe recipe = holder == null ? null : holder.value();
+      ResourceLocation recipeId = holder == null ? null : holder.id();
 
       // if we have a recipe, fetch its result
       boolean needsSync = true;
@@ -238,8 +242,11 @@ public class TinkerStationBlockEntity extends RetexturedTableBlockEntity impleme
     // run the recipe, will shrink inputs
     // run both sides for the sake of shift clicking
     this.inventoryWrapper.setPlayer(player);
-    this.lastRecipe.updateInputs(result, inventoryWrapper, !level.isClientSide);
-    this.inventoryWrapper.setPlayer(null);
+    try {
+      this.lastRecipe.updateInputs(result, inventoryWrapper, !level.isClientSide);
+    } finally {
+      this.inventoryWrapper.setPlayer(null);
+    }
 
     // remove the center slot item, just clear it entirely (if you want shrinking you should use the outer slots or ask nicely for a shrink amount hook)
     if (shrinkToolSlot > 0) {

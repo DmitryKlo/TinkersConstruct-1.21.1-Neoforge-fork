@@ -33,10 +33,14 @@ public interface ITankBlockEntity extends IFluidTankUpdater, FluidUpdatePacket.I
    */
   default int comparatorStrength() {
     FluidTankAnimated tank = getTank();
-    if (tank.isEmpty()) {
+    return comparatorStrength(tank.getFluidAmount(), tank.getCapacity());
+  }
+
+  static int comparatorStrength(int amount, int capacity) {
+    if (amount <= 0 || capacity <= 0) {
       return 0;
     }
-    return 1 + 14 * tank.getFluidAmount() / tank.getCapacity();
+    return 1 + (int) (14L * Math.min(amount, capacity) / capacity);
   }
 
   /**

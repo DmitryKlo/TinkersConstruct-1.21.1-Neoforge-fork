@@ -9,6 +9,7 @@ import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.data.recipes.RecipeBuilder;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.RegistryOps;
@@ -51,8 +52,9 @@ public interface FinishedRecipe {
   static RecipeOutput output(Consumer<FinishedRecipe> consumer, HolderLookup.Provider registries) {
     return new RecipeOutput() {
       @Override
+      @SuppressWarnings("removal") // As in RecipeProvider, vanilla supplies only the root ID, not a holder.
       public Advancement.Builder advancement() {
-        return Advancement.Builder.advancement();
+        return Advancement.Builder.recipeAdvancement().parent(RecipeBuilder.ROOT_RECIPE_ADVANCEMENT);
       }
 
       @Override
@@ -156,7 +158,7 @@ public interface FinishedRecipe {
         advancement = new AdvancementHolder(advancementId, advancementValue);
       }
       if (!EMITTED_RECIPE_IDS.get().add(finishedRecipe.getId())) {
-        return;
+        throw new IllegalStateException("Duplicate recipe ID: " + finishedRecipe.getId());
       }
       output.accept(finishedRecipe.getId(), recipe, advancement, conditions);
     };

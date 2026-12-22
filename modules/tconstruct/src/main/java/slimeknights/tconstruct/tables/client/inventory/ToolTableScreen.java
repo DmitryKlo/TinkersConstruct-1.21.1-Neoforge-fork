@@ -86,6 +86,8 @@ public abstract class ToolTableScreen<T extends BlockEntity, C extends TabbedCon
       this.armorStandPreview.setXRot(25.0F);
       this.armorStandPreview.yHeadRot = this.armorStandPreview.getYRot();
       this.armorStandPreview.yHeadRotO = this.armorStandPreview.getYRot();
+    } else {
+      this.armorStandPreview = null;
     }
   }
 

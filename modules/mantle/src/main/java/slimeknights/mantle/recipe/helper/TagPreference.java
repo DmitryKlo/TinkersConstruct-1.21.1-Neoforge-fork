@@ -69,6 +69,12 @@ public class TagPreference {
    */
   @SuppressWarnings("unchecked")
   public static <T> Optional<T> getPreference(TagKey<T> tag) {
+    // Server configs are not loaded during the integrated server's initial recipe event.
+    // Use the spec defaults for that early query, but do not retain an answer that may
+    // differ once the world-specific server config becomes available.
+    if (!Config.SERVER_SPEC.isLoaded()) {
+      return getUncachedPreference(tag);
+    }
     // fetch cached value if we have one
     return (Optional<T>) PREFERENCE_CACHE.computeIfAbsent(tag, PREFERENCE_LOOKUP);
   }
@@ -81,7 +87,11 @@ public class TagPreference {
       ResourceLocation idA = Objects.requireNonNullElse(registry.getKey(a), DEFAULT_ID);
       ResourceLocation idB = Objects.requireNonNullElse(registry.getKey(b), DEFAULT_ID);
       // first compare preferences
-      List<? extends String> entries = Config.TAG_PREFERENCES.get();
+      // ConfigValue#get() is invalid until the registered server config is loaded.
+      // Early callers intentionally use the spec default and skip the preference cache.
+      List<? extends String> entries = Config.SERVER_SPEC.isLoaded()
+        ? Config.TAG_PREFERENCES.get()
+        : Config.TAG_PREFERENCES.getDefault();
       int size = entries.size();
       int indexA = LogicHelper.defaultIf(entries.indexOf(idA.getNamespace()), -1, size);
       int indexB = LogicHelper.defaultIf(entries.indexOf(idB.getNamespace()), -1, size);

@@ -87,7 +87,7 @@ public class ShapelessMaterialsRecipe extends ShapelessRecipe implements Materia
       if (parts < 1 || parts > vanilla.getIngredients().size()) {
         throw new JsonSyntaxException("Parts must be between 1 and the number of ingredients " + vanilla.getIngredients().size());
       }
-      return new ShapelessMaterialsRecipe(vanilla, parts, MATERIAL_FIELD.get(json));
+      return new ShapelessMaterialsRecipe(recipeId, vanilla, parts, MATERIAL_FIELD.get(json));
     }
 
     @Override

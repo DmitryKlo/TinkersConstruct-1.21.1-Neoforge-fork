@@ -15,6 +15,7 @@ import slimeknights.mantle.data.loadable.common.NBTLoadable;
 import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.mantle.data.loadable.primitive.IntLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
+import slimeknights.mantle.util.PotionHelper;
 import slimeknights.mantle.util.typed.TypedMap;
 
 import javax.annotation.Nullable;
@@ -204,7 +205,7 @@ public abstract class FluidOutput implements Supplier<FluidStack> {
         if (preference.isEmpty()) {
           return FluidStack.EMPTY;
         }
-        cachedResult = new FluidStack(preference.orElseThrow(), amount);
+        cachedResult = PotionHelper.potionFluid(preference.orElseThrow(), amount, nbt);
       }
       return cachedResult;
     }
@@ -216,7 +217,7 @@ public abstract class FluidOutput implements Supplier<FluidStack> {
       }
       json.addProperty("amount", amount);
       if (amount > 0 && nbt != null) {
-        json.add("nbt", NBTLoadable.ALLOW_STRING.serialize(nbt));
+        json.add("nbt", NBTLoadable.ALLOW_STRING.serializeField(nbt));
       }
     }
   }

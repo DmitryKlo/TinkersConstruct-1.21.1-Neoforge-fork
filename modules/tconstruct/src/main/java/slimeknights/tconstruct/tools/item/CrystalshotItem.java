@@ -54,7 +54,7 @@ public class CrystalshotItem extends ArrowItem {
     if ("random".equals(variant)) {
       variant = RANDOM_VARIANTS.get(pShooter.getRandom().nextInt(RANDOM_VARIANTS.size()));
     }
-    arrow.setVariant(variant);
+    arrow.setAmmo(pStack, variant);
     return arrow;
   }
 
@@ -86,7 +86,7 @@ public class CrystalshotItem extends ArrowItem {
     }
 
     public CrystalshotEntity(Level level, LivingEntity shooter, @Nullable ItemStack firedFromWeapon) {
-      super(TinkerTools.crystalshotEntity.get(), shooter, level, ItemStack.EMPTY, firedFromWeapon);
+      super(TinkerTools.crystalshotEntity.get(), shooter, level, new ItemStack(TinkerTools.crystalshotItem), firedFromWeapon);
       setSoundEvent(Sounds.CRYSTALSHOT.getSound());
     }
 
@@ -114,12 +114,20 @@ public class CrystalshotItem extends ArrowItem {
 
     /** Sets the arrow's variant */
     public void setVariant(String variant) {
+      setAmmo(getPickupItemStackOrigin(), variant);
+    }
+
+    private void setAmmo(ItemStack ammo, String variant) {
       this.entityData.set(SYNC_VARIANT, variant);
+      ItemStack pickup = ammo.copyWithCount(1);
+      net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, pickup,
+        tag -> tag.putString(TAG_VARIANT, getVariant()));
+      setPickupItemStack(pickup);
     }
 
     @Override
     public ItemStack getPickupItem() {
-      return withVariant(getVariant(), 1);
+      return super.getPickupItem();
     }
 
     @Override

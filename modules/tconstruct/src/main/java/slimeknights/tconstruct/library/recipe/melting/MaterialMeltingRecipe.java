@@ -2,6 +2,7 @@ package slimeknights.tconstruct.library.recipe.melting;
 
 import lombok.Getter;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -14,6 +15,7 @@ import slimeknights.mantle.data.loadable.primitive.IntLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.mantle.recipe.IMultiRecipe;
 import slimeknights.mantle.recipe.helper.FluidOutput;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.library.materials.definition.MaterialVariant;
 import slimeknights.tconstruct.library.materials.definition.MaterialVariantId;
 import slimeknights.tconstruct.library.recipe.casting.material.MaterialCastingLookup;
@@ -36,8 +38,12 @@ public class MaterialMeltingRecipe implements IMeltingRecipe, IMultiRecipe<Melti
     FluidOutput.Loadable.REQUIRED.list(0).defaultField("byproducts", List.of(), false, r -> r.byproducts),
     MaterialMeltingRecipe::new);
 
-  @Getter
   private final ResourceLocation id;
+
+  public ResourceLocation getId() {
+    return RecipeHelper.getRecipeId(this, id);
+  }
+
   private final MaterialVariant input;
   private final int temperature;
   private final FluidOutput result;
@@ -116,6 +122,7 @@ public class MaterialMeltingRecipe implements IMeltingRecipe, IMultiRecipe<Melti
         multiRecipes = MaterialCastingLookup
           .getAllItemCosts().stream()
           .filter(entry -> entry.getKey().canUseMaterial(inputId.getId()))
+          .sorted(java.util.Comparator.comparing(entry -> BuiltInRegistries.ITEM.getKey(entry.getKey().asItem())))
           .map(entry -> {
             FluidOutput output = this.result;
             List<FluidOutput> byproducts = this.byproducts;
@@ -128,7 +135,7 @@ public class MaterialMeltingRecipe implements IMeltingRecipe, IMultiRecipe<Melti
                 byproducts = byproducts.stream().map(fluid -> FluidOutput.fromStack(fluid.get().copyWithAmount(fluid.getAmount() * cost))).toList();
               }
             }
-            return new MeltingRecipe(id, "", MaterialIngredient.of(entry.getKey(), inputId), output, temperature,
+            return new MeltingRecipe(getId(), "", MaterialIngredient.of(entry.getKey(), inputId), output, temperature,
                                      IMeltingRecipe.calcTimeForAmount(temperature, output.getAmount()), byproducts, false);
           }).collect(Collectors.toList());
       }

@@ -1,0 +1,1 @@
+slimeknights.tconstruct.plugin.kubejs.TConstructKubeJSPlugin tconstruct

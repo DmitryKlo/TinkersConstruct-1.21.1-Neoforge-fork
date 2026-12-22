@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.Setter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.MutableComponent;
@@ -131,15 +130,16 @@ public class MelterBlockEntity extends NameableBlockEntity implements ITankInven
     tank.readFromNBT(registries, tag.getCompound(NBTTags.TANK));
     fuelModule.readFromTag(tag);
     if (tag.contains(TAG_INVENTORY, Tag.TAG_COMPOUND)) {
-      meltingInventory.readFromTag(tag.getCompound(TAG_INVENTORY));
+      meltingInventory.readFromTag(tag.getCompound(TAG_INVENTORY), registries, true);
     }
   }
 
   @Override
   public void saveSynced(CompoundTag tag) {
     super.saveSynced(tag);
-    tag.put(NBTTags.TANK, tank.writeToNBT(level.registryAccess(), new CompoundTag()));
-    tag.put(TAG_INVENTORY, meltingInventory.writeToTag());
+    HolderLookup.Provider registries = serializationRegistries();
+    tag.put(NBTTags.TANK, tank.writeToNBT(registries, new CompoundTag()));
+    tag.put(TAG_INVENTORY, meltingInventory.writeToTag(registries));
   }
 
   @Override

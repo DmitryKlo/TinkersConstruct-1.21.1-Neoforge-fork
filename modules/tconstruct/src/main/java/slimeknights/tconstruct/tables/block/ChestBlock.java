@@ -3,7 +3,6 @@ package slimeknights.tconstruct.tables.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -65,7 +64,7 @@ public class ChestBlock extends TabbedTableBlock {
       CompoundTag tinkerData = tag.getCompound("TinkerData");
       BlockEntity te = worldIn.getBlockEntity(pos);
       if (te instanceof AbstractChestBlockEntity chest) {
-        chest.readInventory(tinkerData, RegistryAccess.EMPTY);
+        chest.readInventory(tinkerData, worldIn.registryAccess());
       }
     }
   }

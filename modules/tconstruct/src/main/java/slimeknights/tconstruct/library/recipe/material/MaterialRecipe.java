@@ -77,9 +77,6 @@ public class MaterialRecipe implements ICustomOutputRecipe<ISingleStackContainer
     this.material = MaterialVariant.of(materialId);
     // ignore leftover if the value is 1, its useless to us
     this.leftover = value > 1 ? leftover : ItemOutput.EMPTY;
-
-    // save recipe into the cache
-    MaterialRecipeCache.registerRecipe(this);
   }
 
   /* Basic */

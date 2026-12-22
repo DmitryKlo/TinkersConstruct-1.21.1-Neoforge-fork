@@ -26,6 +26,11 @@ public class DuctItemHandler extends SingleItemHandler<DuctBlockEntity> {
     super(parent, 1);
   }
 
+  @Override
+  protected void onStackLoaded() {
+    updateFluid();
+  }
+
   /** Called when the fluid changes to alert listeners */
   private void updateFluid() {
     fluid = null;

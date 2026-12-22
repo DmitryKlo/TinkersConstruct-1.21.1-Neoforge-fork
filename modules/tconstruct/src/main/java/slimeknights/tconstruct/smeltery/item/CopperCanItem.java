@@ -79,9 +79,7 @@ public class CopperCanItem extends Item {
     if (nbt != null) {
       nbt.remove(TAG_FLUID);
       nbt.remove(TAG_FLUID_TAG);
-      if (nbt.isEmpty()) {
-        StackDataHelper.setTag(stack, null);
-      }
+      StackDataHelper.setTag(stack, nbt);
     }
   }
 

@@ -2,7 +2,6 @@ package slimeknights.tconstruct.smeltery.block.entity.component;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -171,14 +170,7 @@ public class TankBlockEntity extends SmelteryComponentBlockEntity implements ITa
    * @param nbt  tank NBT
    */
   public void updateTank(CompoundTag nbt) {
-    if (level != null) {
-      updateTank(nbt, level.registryAccess());
-    } else if (nbt.isEmpty()) {
-      tank.setFluid(FluidStack.EMPTY);
-    } else {
-      tank.readFromNBT(level.registryAccess(), nbt);
-      updateLight(this, tank);
-    }
+    updateTank(nbt, serializationRegistries());
   }
 
   /**
@@ -191,8 +183,8 @@ public class TankBlockEntity extends SmelteryComponentBlockEntity implements ITa
       tank.setFluid(FluidStack.EMPTY);
     } else {
       tank.readFromNBT(registries, nbt);
-      updateLight(this, tank);
     }
+    updateLight(this, tank);
   }
 
   @Override
@@ -211,8 +203,8 @@ public class TankBlockEntity extends SmelteryComponentBlockEntity implements ITa
   protected void saveSynced(CompoundTag tag) {
     super.saveSynced(tag);
     // want tank on the client on world load
-    if (!tank.isEmpty() && level != null) {
-      tag.put(NBTTags.TANK, tank.writeToNBT(level.registryAccess(), new CompoundTag()));
+    if (!tank.isEmpty()) {
+      tag.put(NBTTags.TANK, tank.writeToNBT(serializationRegistries(), new CompoundTag()));
     }
   }
 

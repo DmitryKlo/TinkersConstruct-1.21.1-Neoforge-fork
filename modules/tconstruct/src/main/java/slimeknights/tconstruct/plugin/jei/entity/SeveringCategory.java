@@ -12,6 +12,7 @@ import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.mantle.plugin.jei.MantleJEIConstants;
 import slimeknights.mantle.plugin.jei.entity.EntityIngredientRenderer;
 import slimeknights.mantle.recipe.ingredient.EntityIngredient;
@@ -62,6 +63,6 @@ public class SeveringCategory implements IRecipeCategory<SeveringRecipe> {
 
   @Override
   public ResourceLocation getRegistryName(SeveringRecipe recipe) {
-    return recipe.getId();
+    return RecipeHelper.getRecipeId(recipe, recipe.getId());
   }
 }

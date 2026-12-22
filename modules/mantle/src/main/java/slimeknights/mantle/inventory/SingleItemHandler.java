@@ -2,6 +2,7 @@ package slimeknights.mantle.inventory;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
@@ -86,7 +87,7 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
       if (current.isEmpty()) {
         if (this.isItemValid(slot, stack)) {
           // insert up to the stack limit
-          int size = Math.min(stack.getCount(), getSlotLimit(0));
+          int size = Math.min(stack.getCount(), Math.min(stack.getMaxStackSize(), getSlotLimit(0)));
           if (!simulate) {
             this.setStack(stack.copyWithCount(size));
           }
@@ -94,11 +95,10 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
         }
       } else if (ItemStack.isSameItemSameComponents(current, stack)) {
         // increase up to the stack limit
-        int added = Math.min(stack.getCount(), getSlotLimit(0) - current.getCount());
+        int added = Math.min(stack.getCount(), Math.min(current.getMaxStackSize(), getSlotLimit(0)) - current.getCount());
         if (added > 0) {
           if (!simulate) {
-            current.grow(added);
-            setStack(current);
+            setStack(current.copyWithCount(current.getCount() + added));
           }
           return stack.copyWithCount(stack.getCount() - added);
         }
@@ -110,7 +110,7 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
   @Nonnull
   @Override
   public ItemStack extractItem(int slot, int amount, boolean simulate) {
-    if (amount == 0 || slot != 0) {
+    if (amount <= 0 || slot != 0) {
       return ItemStack.EMPTY;
     }
     if (stack.isEmpty()) {
@@ -140,7 +140,11 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
    * @return  Module in NBT
    */
   public CompoundTag writeToNBT() {
-    return new CompoundTag();
+    return writeToNBT(parent.serializationRegistries());
+  }
+
+  public CompoundTag writeToNBT(HolderLookup.Provider registries) {
+    return stack.isEmpty() ? new CompoundTag() : (CompoundTag)stack.save(registries);
   }
 
   /**
@@ -148,6 +152,15 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
    * @param nbt  NBT
    */
   public void readFromNBT(CompoundTag nbt) {
-    stack = ItemStack.EMPTY;
+    readFromNBT(nbt, parent.serializationRegistries());
   }
+
+  public void readFromNBT(CompoundTag nbt, HolderLookup.Provider registries) {
+    // Loading is not an inventory action: don't mark the chunk dirty or send another packet.
+    stack = ItemStack.parseOptional(registries, nbt);
+    onStackLoaded();
+  }
+
+  /** Invalidate any data derived from the previous stack. */
+  protected void onStackLoaded() {}
 }

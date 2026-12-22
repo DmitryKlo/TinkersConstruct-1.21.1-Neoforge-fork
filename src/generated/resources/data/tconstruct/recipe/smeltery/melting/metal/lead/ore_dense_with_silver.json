@@ -3,6 +3,13 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/silver"
+    },
+    {
+      "type": "mantle:tag_combination_filled",
+      "match": [
+        "c:ores/lead",
+        "c:ore_rates/dense"
+      ]
     }
   ],
   "type": "tconstruct:ore_melting",

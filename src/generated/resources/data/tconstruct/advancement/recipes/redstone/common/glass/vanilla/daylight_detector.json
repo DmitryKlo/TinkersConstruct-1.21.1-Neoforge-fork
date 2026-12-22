@@ -5,6 +5,7 @@
       "prop": "glass_recipe_fix"
     }
   ],
+  "parent": "minecraft:recipes/root",
   "criteria": {
     "has_quartz": {
       "conditions": {
@@ -33,6 +34,5 @@
     "recipes": [
       "tconstruct:common/glass/vanilla/daylight_detector"
     ]
-  },
-  "sends_telemetry_event": true
+  }
 }

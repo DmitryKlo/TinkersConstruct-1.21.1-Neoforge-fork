@@ -148,6 +148,7 @@ public abstract class ModifiableLauncherItem extends ProjectileWeaponItem implem
     CompoundTag tag = StackDataHelper.getTag(stack);
     if (tag != null) {
       ToolStack.verifyTag(this, tag, getToolDefinition());
+      StackDataHelper.setTag(stack, tag);
     }
   }
 

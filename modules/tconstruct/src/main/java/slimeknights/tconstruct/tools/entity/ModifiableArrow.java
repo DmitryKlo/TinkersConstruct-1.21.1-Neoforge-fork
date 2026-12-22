@@ -1,13 +1,14 @@
 package slimeknights.tconstruct.tools.entity;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -15,6 +16,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
+import slimeknights.tconstruct.library.modifiers.entity.ProjectileWithKnockback;
 import slimeknights.tconstruct.library.modifiers.entity.ReusableProjectile;
 import slimeknights.tconstruct.library.modifiers.hook.build.ConditionalStatModifierHook;
 import slimeknights.tconstruct.library.modifiers.hook.ranged.ScheduledProjectileTaskModifierHook;
@@ -32,7 +34,7 @@ import slimeknights.tconstruct.tools.TinkerTools;
 import javax.annotation.Nullable;
 
 /** Arrow with material variants */
-public class ModifiableArrow extends AbstractArrow implements ToolProjectile, ReusableProjectile {
+public class ModifiableArrow extends AbstractArrow implements ToolProjectile, ReusableProjectile, ProjectileWithKnockback {
   /** Key to sync the stack to the client */
   protected static final EntityDataAccessor<ItemStack> STACK = SynchedEntityData.defineId(ModifiableArrow.class, EntityDataSerializers.ITEM_STACK);
   /** Movement speed in water */
@@ -40,6 +42,7 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
 
   private ItemStack stack = ItemStack.EMPTY;
   private IToolStackView tool = null;
+  private float knockback;
   private boolean reclaim = false;
   private boolean dealtDamage = false;
   /** Tasks queued by modifiers */
@@ -50,7 +53,7 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
   }
 
   public ModifiableArrow(Level level, double pX, double pY, double pZ) {
-    super(TinkerTools.materialArrow.get(), pX, pY, pZ, level, ItemStack.EMPTY, null);
+    super(TinkerTools.materialArrow.get(), pX, pY, pZ, level, new ItemStack(TinkerTools.arrow), null);
   }
 
   public ModifiableArrow(Level level, LivingEntity shooter) {
@@ -58,7 +61,7 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
   }
 
   public ModifiableArrow(Level level, LivingEntity shooter, @Nullable ItemStack firedFromWeapon) {
-    super(TinkerTools.materialArrow.get(), shooter, level, ItemStack.EMPTY, firedFromWeapon);
+    super(TinkerTools.materialArrow.get(), shooter, level, new ItemStack(TinkerTools.arrow), firedFromWeapon);
   }
 
 
@@ -66,17 +69,19 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
 
   @Override
   public ItemStack getPickupItem() {
-    return stack == null ? ItemStack.EMPTY : stack.copy();
+    return super.getPickupItem();
   }
 
   @Override
   protected ItemStack getDefaultPickupItem() {
-    return stack == null ? ItemStack.EMPTY : stack.copy();
+    return new ItemStack(TinkerTools.arrow);
   }
 
-  /** Updates the stack on the arrow */
-  private void setStack(ItemStack stack) {
-    this.stack = stack;
+  @Override
+  protected void setPickupItemStack(ItemStack item) {
+    super.setPickupItemStack(item);
+    this.stack = getPickupItemStackOrigin();
+    this.tool = null;
     this.entityData.set(STACK, stack);
     this.reclaim = ModifierUtil.checkVolatileFlag(stack, IndestructibleItemEntity.INDESTRUCTIBLE_ENTITY);
   }
@@ -95,7 +100,7 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
    */
   public IToolStackView onCreate(ItemStack stack, @Nullable LivingEntity shooter) {
     stack = stack.copyWithCount(1);
-    setStack(stack);
+    setPickupItemStack(stack);
     // initialize arrow stats
     IToolStackView tool = getTool();
     EntityModifierCapability.getCapability(this).addModifiers(tool.getModifiers());
@@ -146,16 +151,22 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
     return entityData.get(WATER_INERTIA);
   }
 
-  // need to replace some setters with adders so vanilla bows work with our logic
-
-  public void setKnockback(int knockback) {
-    // TODO 1.21: vanilla arrow knockback internals changed; restore additive knockback.
+  @Override
+  public void addKnockback(float amount) {
+    knockback += amount;
   }
 
-  public void setPierceLevel(byte pierceLevel) {
-    // TODO 1.21: setPierceLevel is private; restore additive piercing via components/enchant hooks.
+  @Override
+  protected void doKnockback(LivingEntity target, DamageSource source) {
+    super.doKnockback(target, source);
+    if (knockback > 0) {
+      double resistance = Math.max(0, 1 - target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+      Vec3 push = getDeltaMovement().multiply(1, 0, 1).normalize().scale(0.6 * knockback * resistance);
+      if (push.lengthSqr() > 0) {
+        target.push(push.x, 0.1, push.z);
+      }
+    }
   }
-
 
   /* Despawn */
 
@@ -239,7 +250,7 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
   @Override
   public void addAdditionalSaveData(CompoundTag tag) {
     super.addAdditionalSaveData(tag);
-    tag.put(KEY_STACK, this.stack.save(RegistryAccess.EMPTY, new CompoundTag()));
+    tag.putFloat("tconstruct:knockback", knockback);
     tag.putFloat(KEY_WATER_INERTIA, this.entityData.get(WATER_INERTIA));
     tag.putBoolean(KEY_DEALT_DAMAGE, dealtDamage);
     if (!this.tasks.isEmpty()) {
@@ -251,8 +262,13 @@ public class ModifiableArrow extends AbstractArrow implements ToolProjectile, Re
   public void readAdditionalSaveData(CompoundTag tag) {
     super.readAdditionalSaveData(tag);
     if (tag.contains(KEY_STACK, CompoundTag.TAG_COMPOUND)) {
-      setStack(ItemStack.parseOptional(RegistryAccess.EMPTY, tag.getCompound(KEY_STACK)));
+      // Older saves stored the actual arrow separately from vanilla's pickup item.
+      ItemStack legacy = ItemStack.parseOptional(registryAccess(), tag.getCompound(KEY_STACK));
+      if (!legacy.isEmpty()) {
+        setPickupItemStack(legacy);
+      }
     }
+    knockback = tag.getFloat("tconstruct:knockback");
     this.entityData.set(WATER_INERTIA, tag.getFloat(KEY_WATER_INERTIA));
     this.dealtDamage = tag.getBoolean(KEY_DEALT_DAMAGE);
     if (tag.contains(KEY_TASKS, CompoundTag.TAG_LIST)) {

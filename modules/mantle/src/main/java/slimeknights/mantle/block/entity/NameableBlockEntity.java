@@ -31,16 +31,15 @@ public abstract class NameableBlockEntity extends MantleBlockEntity implements I
 	@Override
 	protected void loadAdditional(CompoundTag tags, HolderLookup.Provider registries) {
 		super.loadAdditional(tags, registries);
-		if (tags.contains(TAG_CUSTOM_NAME, Tag.TAG_STRING)) {
-			this.customName = Component.Serializer.fromJson(tags.getString(TAG_CUSTOM_NAME), registries);
-		}
+		this.customName = tags.contains(TAG_CUSTOM_NAME, Tag.TAG_STRING)
+			? Component.Serializer.fromJson(tags.getString(TAG_CUSTOM_NAME), registries) : null;
 	}
 
 	@Override
 	public void saveSynced(CompoundTag tags) {
 		super.saveSynced(tags);
 		if (this.hasCustomName()) {
-			tags.putString(TAG_CUSTOM_NAME, Component.Serializer.toJson(this.customName, this.level.registryAccess()));
+			tags.putString(TAG_CUSTOM_NAME, Component.Serializer.toJson(this.customName, serializationRegistries()));
 		}
 	}
 }

@@ -18,7 +18,6 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 import slimeknights.mantle.client.screen.ElementScreen;
-import slimeknights.mantle.client.screen.ModuleScreen;
 import slimeknights.mantle.client.screen.ScalableElementScreen;
 import slimeknights.mantle.inventory.WrapperSlot;
 import slimeknights.tconstruct.TConstruct;
@@ -82,14 +81,14 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
   private static final ScalableElementScreen CENTER_BEAM = new ScalableElementScreen(TINKER_TEXTURE, 2, 202, 129, 7, 256, 256);
   // text boxes
   private static final ElementScreen TEXT_BOX = ACTIVE_TEXT_FIELD.move(0, 244, 90, 12);
+  private static final int TITLE_X = 8;
+  private static final int NAME_RIGHT = 169;
+  private static final int TITLE_GAP = 4;
+  private int nameFieldWidth;
 
-  /** Number of button columns in the UI */
+  /** Maximum number of button columns in the UI */
   public static final int COLUMN_COUNT = 6;
-  // TODO: a scrollbar for this instead would be good
-  /** If we have more than this many buttons, offset the armor stand down slightly */
-  private static final int OFFSET_ARMOR_STAND_AFTER = COLUMN_COUNT * 5;
-  /** If we have more than this many buttons, disable the armor stand preview */
-  private static final int DISABLE_ARMOR_STAND_AFTER = COLUMN_COUNT * 6;
+  private int buttonColumns;
 
   // configurable elements
   protected ElementScreen buttonDecorationTop = SLOT_SPACE_TOP;
@@ -157,29 +156,21 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
     assert this.minecraft != null;
 
-    // workaround to line up the tabs on switching even though the GUI is a tad higher
-    this.topPos += 4;
-    this.cornerY += 4;
-
     this.tinkerInfo.xOffset = 2;
     this.tinkerInfo.yOffset = this.centerBeam.h + this.panelDecorationL.h;
     this.modifierInfo.xOffset = this.tinkerInfo.xOffset;
     this.modifierInfo.yOffset = this.tinkerInfo.yOffset + this.tinkerInfo.getImageHeight() + 4;
 
-    for (ModuleScreen<?,?> module : this.modules) {
-      module.offsetPosition(0, 4);
-    }
-
-    int x = (this.width - this.imageWidth) / 2;
-    int y = (this.height - this.imageHeight) / 2;
-    textField = new EditBox(this.font, x + 80, y + 7, 82, 9, Component.empty());
+    // Keep translated titles clear of the input, even after a resize changes the side panels.
+    nameFieldWidth = Math.clamp(NAME_RIGHT - TITLE_X - TITLE_GAP - font.width(getTitle()), 44, TEXT_BOX.w);
+    textField = new EditBox(this.font, 0, 0, nameFieldWidth - 6, 9, Component.translatable("container.repair"));
     textField.setCanLoseFocus(true);
     textField.setTextColor(-1);
     textField.setTextColorUneditable(-1);
     textField.setBordered(false);
-    textField.setMaxLength(50);
+    textField.setMaxLength(TinkerStationContainerMenu.MAX_NAME_LENGTH);
+    textField.setValue(getMenu().getItemName());
     textField.setResponder(this::onNameChanged);
-    textField.setValue("");
     addWidget(textField);
     textField.visible = false;
     textField.setEditable(false);
@@ -193,22 +184,22 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
     layouts.addAll(StationSlotLayoutLoader.getInstance().getSortedSlots().stream()
       .filter(layout -> layout.getInputSlots().size() <= this.maxInputs).toList());
 
-    // if we have more than 5 rows of buttons, offset armor stand down a bit
-    // more than 6 rows causes us to just disable it fully
-    int size = layouts.size();
-    int armorY = 195;
-    if (size > DISABLE_ARMOR_STAND_AFTER) {
-      enableArmorStandPreview = false;
-    } else if (size > OFFSET_ARMOR_STAND_AFTER) {
-      armorY = 210;
+    // The main inventory stays centered. Fit the side controls in the remaining margin on resize.
+    int margin = (width - (realWidth > 0 ? realWidth : imageWidth)) / 2;
+    buttonColumns = COLUMN_COUNT;
+    while (buttonColumns > 1 && TinkerStationButtonsWidget.width(buttonColumns) + leftBeam.w + 2 > margin) {
+      buttonColumns--;
     }
+    int rows = Math.ceilDiv(layouts.size(), buttonColumns);
+    int armorY = rows > 5 ? 210 : 195;
+    enableArmorStandPreview = rows <= 6 && armorY + 2 <= (height + imageHeight) / 2;
 
-    // init after we set the enable boolean
     super.init();
-    this.buttonsScreen = new TinkerStationButtonsWidget(this, this.cornerX - TinkerStationButtonsWidget.width(COLUMN_COUNT) - 2,
-      this.cornerY + this.centerBeam.h + this.buttonDecorationTop.h, layouts, buttonsStyle);
+    textField.setPosition(cornerX + NAME_RIGHT - nameFieldWidth + 3, cornerY + 7);
+    this.buttonsScreen = new TinkerStationButtonsWidget(this, this.cornerX - TinkerStationButtonsWidget.width(buttonColumns) - 2,
+      this.cornerY + this.centerBeam.h + this.buttonDecorationTop.h, layouts, buttonsStyle, buttonColumns);
 
-    this.setupArmorStandPreview(-55, armorY, 35);
+    this.setupArmorStandPreview(-Math.min(55, buttonsScreen.getImageWidth() / 2 + 2), armorY, 35);
 
     this.updateLayout();
   }
@@ -263,11 +254,9 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
       textField.visible = false;
     } else if (!textField.visible) {
       textField.setEditable(true);
-      textField.setValue("");
       textField.visible = true;
-    } else {
-      // ensure the text matches
-      textField.setValue(tile.getItemName());
+    } else if (!textField.getValue().equals(getMenu().getItemName())) {
+      textField.setValue(getMenu().getItemName());
     }
 
     // if there is no result, use the input
@@ -318,7 +307,12 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
   @Override
   protected void drawContainerName(GuiGraphics graphics) {
-    graphics.drawString(this.font, this.getTitle(), 8, 8, 4210752, false);
+    int width = NAME_RIGHT - TITLE_X - (textField.visible ? nameFieldWidth + TITLE_GAP : 0);
+    Component label = getTitle();
+    if (font.width(label) > width) {
+      label = Component.literal(font.plainSubstrByWidth(label.getString(), width - font.width("...")) + "...");
+    }
+    graphics.drawString(font, label, TITLE_X, 8, 4210752, false);
   }
 
   public static void renderIcon(GuiGraphics graphics, LayoutIcon icon, int x, int y) {
@@ -401,9 +395,13 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
     // draw the decoration for the buttons
     for (SlotButtonItem button : this.buttonsScreen.getButtons()) {
+      if (!button.visible) {
+        continue;
+      }
       this.buttonDecorationTop.draw(graphics, button.getX(), button.getY() - this.buttonDecorationTop.h);
       // don't draw the bottom for the buttons in the last row
-      if (button.buttonId < this.buttonsScreen.getButtons().size() - COLUMN_COUNT) {
+      int below = button.buttonId + buttonColumns;
+      if (below < buttonsScreen.getButtons().size() && buttonsScreen.getButtons().get(below).visible) {
         this.buttonDecorationBot.draw(graphics, button.getX(), button.getY() + button.getHeight());
       }
     }
@@ -433,7 +431,11 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
     // text field
     if (textField != null && textField.visible) {
-      TEXT_BOX.draw(graphics, this.cornerX + 79, this.cornerY + 5);
+      int right = this.cornerX + NAME_RIGHT;
+      int top = this.cornerY + 5;
+      // Preserve both 1-pixel borders when the field is narrower than the source sprite.
+      graphics.blit(TINKER_TEXTURE, right - nameFieldWidth, top, TEXT_BOX.x, TEXT_BOX.y, nameFieldWidth - 1, TEXT_BOX.h);
+      graphics.blit(TINKER_TEXTURE, right - 1, top, TEXT_BOX.x + TEXT_BOX.w - 1, TEXT_BOX.y, 1, TEXT_BOX.h);
       this.textField.render(graphics, mouseX, mouseY, partialTicks);
     }
 
@@ -640,21 +642,9 @@ public class TinkerStationScreen extends ToolTableScreen<TinkerStationBlockEntit
 
   private void onNameChanged(String name) {
     if (tile != null) {
-      this.tile.setItemName(name);
+      getMenu().setItemName(name);
       TinkerNetwork.getInstance().sendToServer(new TinkerStationRenamePacket(name));
     }
-  }
-
-  @Override
-  public void containerTick() {
-    super.containerTick();
-  }
-
-  @Override
-  public void resize(Minecraft pMinecraft, int pWidth, int pHeight) {
-    String s = this.textField.getValue();
-    super.resize(pMinecraft, pWidth, pHeight);
-    this.textField.setValue(s);
   }
 
   @Override

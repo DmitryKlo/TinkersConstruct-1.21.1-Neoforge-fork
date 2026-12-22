@@ -94,6 +94,7 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
   public void updatePosition(int parentX, int parentY, int parentSizeX, int parentSizeY) {
     super.updatePosition(parentX, parentY, parentSizeX, parentSizeY);
 
+    this.imageWidth = Math.clamp(parent.width - this.leftPos - 2, 24, resW + 8);
     this.border.setPosition(this.leftPos, this.topPos);
     this.border.setSize(this.imageWidth, this.imageHeight);
     this.slider.setPosition(this.guiRight() - this.border.w - 2, this.topPos + this.border.h + 12);
@@ -141,52 +142,30 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
   }
 
   public int calcNeededHeight() {
-    int neededHeight = 0;
-
-    if (!this.hasInitialized()) {
+    if (!hasInitialized()) {
       return height;
     }
+    return Mth.ceil(getTooltipStart(0) + lineHeight() * getTotalLines().size());
+  }
 
-    int scaledFontHeight = this.getScaledFontHeight();
-    if (this.hasCaption()) {
-      neededHeight += scaledFontHeight;
-      neededHeight += 3;
-    }
-
-    neededHeight += (scaledFontHeight + 0.5f) * this.getTotalLines().size();
-
-    return neededHeight;
+  private float lineHeight() {
+    return (font.lineHeight + 0.5f) * textScale;
   }
 
   protected void updateSliderParameters() {
-    // we assume slider not shown
-    this.slider.hide();
-
-    int h = imageHeight - 2 * 5; // we use 5 as border thickness
-
-    // check if we can display all lines
-    if (this.calcNeededHeight() <= h)
-    // can display all, stay hidden
-    {
+    slider.hide();
+    int height = imageHeight - 10;
+    if (!hasInitialized() || calcNeededHeight() <= height) {
       return;
     }
-
-    // we need the slider
-    this.slider.show();
-    // check how many lines we can show
-    int scaledFontHeight = this.getScaledFontHeight();
-    int neededHeight = this.calcNeededHeight(); // recalc because width changed due to slider
-    int hiddenRows = (neededHeight - h) / scaledFontHeight;
-
-    if ((neededHeight - h) % scaledFontHeight > 0) {
-      hiddenRows++;
-    }
-
-    this.slider.setSliderParameters(0, hiddenRows, 1);
+    // Showing the scrollbar reduces the width and may wrap more lines.
+    slider.show();
+    int visible = Math.max(1, Mth.floor((height - getTooltipStart(0)) / lineHeight()));
+    slider.setSliderParameters(0, Math.max(0, getTotalLines().size() - visible), 1);
   }
 
   protected List<FormattedCharSequence> getTotalLines() {
-    int w = this.imageWidth - this.border.w * 2 + 2;
+    int w = this.imageWidth - 10;
 
     if (!this.slider.isHidden()) {
       w -= this.slider.width + 3;
@@ -265,7 +244,7 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
 
     // are we hovering over an entry?
     float y = getTooltipStart(5 + this.topPos);
-    float textHeight = (font.lineHeight + 0.5f) * this.textScale;
+    float textHeight = lineHeight();
     float lowerBound = (this.topPos + this.imageHeight - 5);
 
     // get the index of the currently hovered line
@@ -294,7 +273,7 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
 
     // get the tooltip index from the hovered line
     int i = 0;
-    while (this.tooltipLines.size() > i && index > this.tooltipLines.get(i)) {
+    while (i + 1 < tooltipLines.size() && index >= tooltipLines.get(i + 1)) {
       i++;
     }
 
@@ -314,14 +293,33 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
     graphics.renderTooltip(this.font, lines, mouseX, (mouseY - lines.size() * this.getScaledFontHeight() / 2));
   }
 
-  /**
-   * Gets the location of the first tooltip for info tooltips
-   */
   protected float getTooltipStart(float y) {
-    if (this.hasCaption()) {
-      y += this.getScaledFontHeight() + 3;
+    return drawHeaders(null, y);
+  }
+
+  /** A null graphics target measures the same headers used for rendering. */
+  protected float drawHeaders(@Nullable GuiGraphics graphics, float y) {
+    return hasCaption() ? drawHeader(graphics, caption, y) : y;
+  }
+
+  protected float drawHeader(@Nullable GuiGraphics graphics, Component label, float y) {
+    if (graphics != null) {
+      int available = imageWidth - (hasTooltips() ? 20 : 10);
+      int width = font.width(label);
+      float scale = Math.clamp((float)available / Math.max(1, width), 0.75f, 1.0f);
+      if (width * scale > available) {
+        int limit = Math.max(0, (int)(available / scale) - font.width("..."));
+        label = Component.literal(font.plainSubstrByWidth(label.getString(), limit) + "...").withStyle(label.getStyle());
+        width = font.width(label);
+      }
+      PoseStack pose = graphics.pose();
+      pose.pushPose();
+      pose.translate(leftPos + imageWidth / 2f, y, 0);
+      pose.scale(scale, scale, 1);
+      graphics.drawString(font, label.getVisualOrderText(), -width / 2f, 0, 0xfff0f0f0, true);
+      pose.popPose();
     }
-    return y;
+    return y + getScaledFontHeight() + 3;
   }
 
   @Override
@@ -338,17 +336,8 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
       graphics.drawString(this.font, "?", guiRight() - this.border.w - this.font.width("?") / 2f, this.topPos + 5, 0xff5f5f5f, false);
     }
 
-    // draw caption
-    int scaledFontHeight = this.getScaledFontHeight();
-    if (this.hasCaption()) {
-      int x2 = this.imageWidth / 2;
-      x2 -= this.font.width(this.caption) / 2;
-
-      graphics.drawString(this.font, this.caption.getVisualOrderText(), (float) this.leftPos + x2, y, color, true);
-      y += scaledFontHeight + 3;
-    }
-
-    if (this.text == null || this.text.size() == 0) {
+    y = drawHeaders(graphics, y);
+    if (this.text == null || this.text.isEmpty()) {
       // no text to draw
       return;
     }
@@ -358,14 +347,13 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
     PoseStack matrices = graphics.pose();
     matrices.pushPose();
     matrices.scale(this.textScale, this.textScale, 1.0f);
-    //RenderSystem.scalef(this.textScale, this.textScale, 1.0f);
     x /= this.textScale;
     y /= this.textScale;
 
     // render shown lines
     ListIterator<FormattedCharSequence> iter = this.getTotalLines().listIterator(this.slider.getValue());
     while (iter.hasNext()) {
-      if (y + textHeight - 0.5f > lowerBound) {
+      if (y + textHeight > lowerBound) {
         break;
       }
 
@@ -375,9 +363,7 @@ public class InfoPanelScreen<P extends MultiModuleScreen<?>, C extends AbstractC
     }
 
     matrices.popPose();
-    //RenderSystem.scalef(1f / textScale, 1f / textScale, 1.0f);
 
-    //RenderSystem.setShaderTexture(0, BACKGROUND_IMAGE);
     this.slider.update(mouseX, mouseY);
     this.slider.draw(graphics);
   }

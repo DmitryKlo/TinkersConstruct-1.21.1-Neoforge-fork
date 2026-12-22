@@ -10,6 +10,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.data.loadable.primitive.IntLoadable;
@@ -126,9 +127,9 @@ public record FluidMobEffect(MobEffect effect, int time, int level, @Nullable Li
     // if we got time, add the effect
     if (time != 0) {
       MobEffectInstance newInstance = effectWithTime(time);
-      // if simulating, just ask if it's applicable. Won't handle event canceling, but thats acceptable.
+      // Match the applicability event in LivingEntity.addEffect without mutating the target.
       if (action.simulate()) {
-        return target.canBeAffected(newInstance) ? used : 0;
+        return CommonHooks.canMobEffectBeApplied(target, newInstance, source) ? used : 0;
       }
       return target.addEffect(newInstance, source) ? used : 0;
     }

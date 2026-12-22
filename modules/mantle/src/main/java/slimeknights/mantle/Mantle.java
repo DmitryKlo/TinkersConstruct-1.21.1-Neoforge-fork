@@ -20,7 +20,6 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig.Type;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import slimeknights.mantle.util.CraftingHelper;
@@ -78,6 +77,7 @@ import slimeknights.mantle.recipe.helper.TagPreference;
 import slimeknights.mantle.recipe.ingredient.FluidContainerIngredient;
 import slimeknights.mantle.recipe.ingredient.PotionDisplayIngredient;
 import slimeknights.mantle.recipe.ingredient.PotionIngredient;
+import slimeknights.mantle.recipe.ingredient.compat.StrictNBTIngredient;
 import slimeknights.mantle.recipe.ingredient.compat.VanillaIngredientSerializer;
 import slimeknights.mantle.registration.RegistrationHelper;
 import slimeknights.mantle.registration.adapter.BlockEntityTypeRegistryAdapter;
@@ -120,7 +120,7 @@ public class Mantle {
     instance = this;
     bus.addListener(EventPriority.NORMAL, false, FMLCommonSetupEvent.class, this::commonSetup);
     bus.addListener(MantleNetwork::registerPayloadHandlers);
-    bus.addListener(EventPriority.NORMAL, false, RegisterCapabilitiesEvent.class, this::registerCapabilities);
+    bus.addListener(OffhandCooldownTracker::register);
     bus.addListener(EventPriority.NORMAL, false, GatherDataEvent.class, this::gatherData);
     bus.addListener(EventPriority.NORMAL, false, RegisterEvent.class, this::register);
     MantleRecipes.init(bus);
@@ -131,13 +131,8 @@ public class Mantle {
     }
   }
 
-  private void registerCapabilities(RegisterCapabilitiesEvent event) {
-    OffhandCooldownTracker.register(event);
-  }
-
   private void commonSetup(final FMLCommonSetupEvent event) {
     MantleCommand.init();
-    OffhandCooldownTracker.init();
     TagPreference.init();
     LootTableInjector.init();
   }
@@ -146,9 +141,7 @@ public class Mantle {
     ResourceKey<?> key = event.getRegistryKey();
     if (key == Registries.RECIPE_SERIALIZER) {
       CraftingHelper.register(getResource("vanilla_ingredient"), VanillaIngredientSerializer.INSTANCE);
-      CraftingHelper.register(TagEmptyCondition.SERIALIZER);
-      CraftingHelper.register(TagFilledCondition.SERIALIZER);
-      CraftingHelper.register(TagCombinationCondition.SERIALIZER);
+      CraftingHelper.register(getResource("strict_nbt"), StrictNBTIngredient.Serializer.INSTANCE);
       CraftingHelper.register(FluidContainerIngredient.ID, FluidContainerIngredient.SERIALIZER);
       CraftingHelper.register(getResource("potion"), PotionIngredient.SERIALIZER);
       CraftingHelper.register(getResource("potion_display"), PotionDisplayIngredient.SERIALIZER);

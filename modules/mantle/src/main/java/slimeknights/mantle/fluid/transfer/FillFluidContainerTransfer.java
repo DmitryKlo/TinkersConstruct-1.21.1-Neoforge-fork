@@ -11,6 +11,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
@@ -22,6 +23,8 @@ import slimeknights.mantle.recipe.helper.ItemOutput;
 import slimeknights.mantle.recipe.ingredient.FluidIngredient;
 import slimeknights.mantle.util.CraftingHelper;
 import slimeknights.mantle.util.JsonHelper;
+import slimeknights.mantle.util.PotionHelper;
+import slimeknights.mantle.util.StackDataHelper;
 
 import java.lang.reflect.Type;
 import java.util.function.Consumer;
@@ -49,7 +52,12 @@ public class FillFluidContainerTransfer implements IFluidContainerTransfer.WithD
 
   /** Gets the output filled with the given fluid */
   protected ItemStack getFilled(FluidStack drained) {
-    return this.result.get().copy();
+    ItemStack filled = this.result.copy();
+    // The water-bottle recipes still declare their potion in the legacy result tag.
+    if (filled.getItem() instanceof PotionItem && StackDataHelper.hasTag(filled)) {
+      PotionHelper.setContainerTag(filled, StackDataHelper.getTag(filled));
+    }
+    return filled;
   }
 
   @Nullable
@@ -59,6 +67,9 @@ public class FillFluidContainerTransfer implements IFluidContainerTransfer.WithD
       return null;
     }
     int amount = this.fluid.getAmount(fluid.getFluid());
+    if (amount <= 0) {
+      return null;
+    }
     FluidStack toDrain = fluid.copyWithAmount(amount);
     FluidStack simulated = handler.drain(toDrain.copy(), FluidAction.SIMULATE);
     if (simulated.getAmount() == amount) {

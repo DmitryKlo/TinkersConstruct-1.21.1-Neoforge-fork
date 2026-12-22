@@ -10,8 +10,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
 import slimeknights.mantle.data.predicate.IJsonPredicate;
 import slimeknights.tconstruct.TConstruct;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator.DuelSidedListener;
+import slimeknights.tconstruct.common.recipe.ActiveRecipeCache;
 import slimeknights.tconstruct.library.materials.definition.MaterialVariantId;
 import slimeknights.tconstruct.library.recipe.material.MaterialRecipeCache;
 import slimeknights.tconstruct.library.tools.part.IMaterialItem;
@@ -24,88 +23,87 @@ import java.util.stream.Collectors;
 
 /**
  * Class serving as a lookup to get part costs for any material item.
- * TODO 1.21: consider merging with {@link MaterialRecipeCache}.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class MaterialCastingLookup {
-  /** Map containing a lookup from a material item to the cost in mb */
-  private static final Object2IntMap<IMaterialItem> ITEM_COST_LOOKUP = new Object2IntOpenHashMap<>(50);
-
-  /** Fluids that cast into materials */
-  private static final List<MaterialFluidRecipe> CASTING_FLUIDS = new ArrayList<>();
-  /** Fluids that composite into materials */
-  private static final List<MaterialFluidRecipe> COMPOSITE_FLUIDS = new ArrayList<>();
-
-  /** Cache for casting recipe for a given fluid */
-  private static final SimpleCache<Fluid,MaterialFluidRecipe> CASTING_CACHE = new SimpleCache<>(fluid -> {
-    for (MaterialFluidRecipe recipe : CASTING_FLUIDS) {
-      if (recipe.matches(fluid)) {
-        return recipe;
-      }
-    }
-    return MaterialFluidRecipe.EMPTY;
-  });
-
   private record CompositeCacheKey(Fluid fluid, MaterialVariantId input) {}
 
-  /** Cache for a composite recipe for a given material */
-  private static final SimpleCache<CompositeCacheKey,MaterialFluidRecipe> COMPOSITE_CACHE = new SimpleCache<>(key -> {
-    for (MaterialFluidRecipe recipe : COMPOSITE_FLUIDS) {
-      if (recipe.matches(key.fluid, key.input)) {
-        return recipe;
+  private static final class Index {
+    /** Map containing a lookup from a material item to the cost in mb */
+    final Object2IntMap<IMaterialItem> costs = new Object2IntOpenHashMap<>(50);
+
+    /** Fluids that cast into materials */
+    final List<MaterialFluidRecipe> castingFluids = new ArrayList<>();
+    /** Fluids that composite into materials */
+    final List<MaterialFluidRecipe> compositeFluids = new ArrayList<>();
+
+    /** Cache for casting recipe for a given fluid */
+    final SimpleCache<Fluid,MaterialFluidRecipe> casting = new SimpleCache<>(fluid -> {
+      for (MaterialFluidRecipe recipe : castingFluids) {
+        if (recipe.matches(fluid)) {
+          return recipe;
+        }
       }
-    }
-    return MaterialFluidRecipe.EMPTY;
-  });
+      return MaterialFluidRecipe.EMPTY;
+    });
 
-  /** Cache for all casting recipes for a given material output */
-  private static final SimpleCache<MaterialVariantId,List<MaterialFluidRecipe>> MATERIAL_CASTABLE = new SimpleCache<>(material ->
-    CASTING_FLUIDS.stream()
-      .filter(recipe -> material.matchesVariant(recipe.getOutput()))
-      .collect(Collectors.toList()));
-  /** Cache for all composite recipes for a given material output */
-  private static final SimpleCache<MaterialVariantId,List<MaterialFluidRecipe>> MATERIAL_COMPOSITE = new SimpleCache<>(material ->
-    COMPOSITE_FLUIDS.stream()
-      .filter(recipe -> material.matchesVariant(recipe.getOutput()))
-      .collect(Collectors.toList()));
+    /** Cache for a composite recipe for a given material */
+    final SimpleCache<CompositeCacheKey,MaterialFluidRecipe> composite = new SimpleCache<>(key -> {
+      for (MaterialFluidRecipe recipe : compositeFluids) {
+        if (recipe.matches(key.fluid, key.input)) {
+          return recipe;
+        }
+      }
+      return MaterialFluidRecipe.EMPTY;
+    });
 
-  /** Listener for clearing the recipe cache on recipe reload */
-  private static final DuelSidedListener LISTENER = RecipeCacheInvalidator.addDuelSidedListener(() -> {
-    ITEM_COST_LOOKUP.clear();
-    CASTING_FLUIDS.clear();
-    CASTING_CACHE.clear();
-    MATERIAL_CASTABLE.clear();
-    MATERIAL_COMPOSITE.clear();
-    COMPOSITE_FLUIDS.clear();
-    COMPOSITE_CACHE.clear();
-  });
+    /** Cache for all casting recipes for a given material output */
+    final SimpleCache<MaterialVariantId,List<MaterialFluidRecipe>> castableMaterials = new SimpleCache<>(material ->
+      castingFluids.stream()
+        .filter(recipe -> material.matchesVariant(recipe.getOutput()))
+        .collect(Collectors.toList()));
+    /** Cache for all composite recipes for a given material output */
+    final SimpleCache<MaterialVariantId,List<MaterialFluidRecipe>> compositeMaterials = new SimpleCache<>(material ->
+      compositeFluids.stream()
+        .filter(recipe -> material.matchesVariant(recipe.getOutput()))
+        .collect(Collectors.toList()));
 
-  /** Shared logic to register parts */
-  public static void registerItemCost(IMaterialItem item, int cost) {
-    LISTENER.checkClear();
-    // if it already exists
-    if (ITEM_COST_LOOKUP.containsKey(item)) {
-      int original = ITEM_COST_LOOKUP.getInt(item);
-      if (cost != original) {
+    void add(IMaterialItem item, int cost) {
+      int previous = costs.getOrDefault(item, cost);
+      if (previous != cost) {
         TConstruct.LOG.error("Inconsistent cost for item {}", BuiltInRegistries.ITEM.getKey(item.asItem()));
-        ITEM_COST_LOOKUP.put(item, Math.min(cost, original));
       }
-    } else {
-      ITEM_COST_LOOKUP.put(item, cost);
+      costs.put(item, Math.min(previous, cost));
+    }
+
+    void add(MaterialFluidRecipe recipe) {
+      (recipe.getInput() == null ? castingFluids : compositeFluids).add(recipe);
     }
   }
 
-  /**
-   * Registers a fluid recipe to be detected
-   * @param recipe  Recipe to add
-   */
-  public static void registerFluid(MaterialFluidRecipe recipe) {
-    LISTENER.checkClear();
-    if (recipe.getInput() == null) {
-      CASTING_FLUIDS.add(recipe);
-    } else {
-      COMPOSITE_FLUIDS.add(recipe);
+  private static final ActiveRecipeCache<Index> CACHE = new ActiveRecipeCache<>(recipes -> {
+    Index index = new Index();
+    for (var holder : recipes) {
+      if (holder.value() instanceof MaterialCastingRecipe recipe) {
+        index.add(recipe.getCastableItem(), recipe.itemCost);
+      } else if (holder.value() instanceof MaterialFluidRecipe recipe) {
+        index.add(recipe);
+      }
     }
+    return index;
+  });
+
+  public static void registerItemCost(IMaterialItem item, int cost) {
+    CACHE.get().add(item, cost);
+  }
+
+  public static void registerFluid(MaterialFluidRecipe recipe) {
+    Index index = CACHE.get();
+    index.add(recipe);
+    index.casting.clear();
+    index.composite.clear();
+    index.castableMaterials.clear();
+    index.compositeMaterials.clear();
     MaterialRecipeCache.addKnownVariant(recipe.getOutput().getVariant());
   }
 
@@ -115,7 +113,7 @@ public class MaterialCastingLookup {
    * @return  Item cost
    */
   public static int getItemCost(IMaterialItem item) {
-    return ITEM_COST_LOOKUP.getOrDefault(item, 0);
+    return CACHE.get().costs.getOrDefault(item, 0);
   }
 
   /**
@@ -124,7 +122,7 @@ public class MaterialCastingLookup {
    * @return  Item cost
    */
   public static int getItemCost(Item item) {
-    return ITEM_COST_LOOKUP.getOrDefault(item, 0);
+    return CACHE.get().costs.getOrDefault(item, 0);
   }
 
   /**
@@ -132,7 +130,7 @@ public class MaterialCastingLookup {
    * @return Collection of parts
    */
   public static Collection<Entry<IMaterialItem>> getAllItemCosts() {
-    return ITEM_COST_LOOKUP.object2IntEntrySet();
+    return CACHE.get().costs.object2IntEntrySet();
   }
 
   /**
@@ -141,7 +139,7 @@ public class MaterialCastingLookup {
    * @return  Recipe, or {@link MaterialFluidRecipe#EMPTY} if not found.
    */
   public static MaterialFluidRecipe getCastingFluid(Fluid fluid) {
-    return CASTING_CACHE.apply(fluid);
+    return CACHE.get().casting.apply(fluid);
   }
 
   /**
@@ -165,7 +163,7 @@ public class MaterialCastingLookup {
    * @return  Composite fluid recipe, or {@link MaterialFluidRecipe#EMPTY} if not found.
    */
   public static MaterialFluidRecipe getCompositeFluid(Fluid fluid, MaterialVariantId material) {
-    return COMPOSITE_CACHE.apply(new CompositeCacheKey(fluid, material));
+    return CACHE.get().composite.apply(new CompositeCacheKey(fluid, material));
   }
 
   /**
@@ -189,7 +187,7 @@ public class MaterialCastingLookup {
    * @return  Recipe
    */
   public static List<MaterialFluidRecipe> getCastingFluids(MaterialVariantId material) {
-    return MATERIAL_CASTABLE.apply(material);
+    return CACHE.get().castableMaterials.apply(material);
   }
 
   /**
@@ -198,7 +196,7 @@ public class MaterialCastingLookup {
    * @return  Recipe
    */
   public static List<MaterialFluidRecipe> getCompositeFluids(MaterialVariantId material) {
-    return MATERIAL_COMPOSITE.apply(material);
+    return CACHE.get().compositeMaterials.apply(material);
   }
 
   /**
@@ -206,7 +204,7 @@ public class MaterialCastingLookup {
    * @return  Collection of all recipes
    */
   public static Collection<MaterialFluidRecipe> getAllCastingFluids() {
-    return CASTING_FLUIDS;
+    return CACHE.get().castingFluids;
   }
 
   /**
@@ -214,6 +212,6 @@ public class MaterialCastingLookup {
    * @return  Collection of all recipes
    */
   public static Collection<MaterialFluidRecipe> getAllCompositeFluids() {
-    return COMPOSITE_FLUIDS;
+    return CACHE.get().compositeFluids;
   }
 }

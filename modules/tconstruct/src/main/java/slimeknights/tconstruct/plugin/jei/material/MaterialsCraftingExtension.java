@@ -8,16 +8,15 @@ import mezz.jei.api.gui.ingredient.ICraftingGridHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.extensions.vanilla.crafting.ICraftingCategoryExtension;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.client.SafeClientAccess;
 import slimeknights.mantle.plugin.jei.MantleJEIConstants;
 import slimeknights.tconstruct.library.recipe.material.MaterialRecipeCache;
 import slimeknights.tconstruct.library.recipe.material.MaterialsCraftingTableRecipe;
-import slimeknights.tconstruct.library.recipe.material.ShapelessMaterialsRecipe;
 import slimeknights.tconstruct.library.tools.helper.ToolBuildHandler;
 import slimeknights.tconstruct.library.tools.item.IModifiableDisplay;
 import slimeknights.tconstruct.library.tools.part.IMaterialItem;
@@ -29,22 +28,18 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /** Common logic for {@link ShapedMaterialsExtension} and {@link ShapelessMaterialsExtension} */
-@SuppressWarnings("removal")
-public class MaterialsCraftingExtension<T extends CraftingRecipe & MaterialsCraftingTableRecipe> implements ICraftingCategoryExtension {
-  protected final T recipe;
-  private final ItemStack plainResult;
-  private final List<ItemStack> result;
-  @Nullable
-  private final int[] materialSlots;
-
-  public MaterialsCraftingExtension(T recipe) {
-    this.recipe = recipe;
-    this.plainResult = recipe.getResultItem(Objects.requireNonNull(SafeClientAccess.getRegistryAccess()));
+public class MaterialsCraftingExtension<T extends CraftingRecipe & MaterialsCraftingTableRecipe> implements ICraftingCategoryExtension<T> {
+  @Override
+  public void setRecipe(RecipeHolder<T> holder, IRecipeLayoutBuilder builder, ICraftingGridHelper grid, IFocusGroup focuses) {
+    T recipe = holder.value();
+    var plainResult = recipe.getResultItem(Objects.requireNonNull(SafeClientAccess.getRegistryAccess())).copy();
+    List<ItemStack> result;
+    int[] materialSlots = null;
 
     // if we have just the one part, set the output to match its material
-    if (recipe.getPartCount() == 1) {
+    if (recipe.getPartCount() == 1 && recipe.getParts().getFirst().getItems().length > 0) {
       Ingredient firstPart = recipe.getParts().get(0);
-      this.result = Arrays.stream(firstPart.getItems()).map(variant -> {
+      result = Arrays.stream(firstPart.getItems()).map(variant -> {
         ItemStack stack = plainResult.copy();
         if (variant.getItem() instanceof IMaterialItem materialItem) {
           recipe.setMaterial(stack, materialItem.getMaterial(variant));
@@ -53,28 +48,15 @@ public class MaterialsCraftingExtension<T extends CraftingRecipe & MaterialsCraf
         }
         return stack;
       }).toList();
-      this.materialSlots = getMaterialSlots(recipe, firstPart);
+      materialSlots = getMaterialSlots(recipe, firstPart);
       // otherwise, use a display material. allow display tool part if it has just 1 material
     } else if (recipe.getExtraMaterials().isEmpty() && plainResult.getItem() instanceof IMaterialItem materialItem) {
-      this.result = List.of(materialItem.setMaterialForced(plainResult, ToolBuildHandler.getRenderMaterial(0)));
-      this.materialSlots = null;
+      result = List.of(materialItem.setMaterialForced(plainResult, ToolBuildHandler.getRenderMaterial(0)));
     } else {
       // display tool
-      this.result = List.of(IModifiableDisplay.getDisplayStack(plainResult));
-      this.materialSlots = null;
+      result = List.of(IModifiableDisplay.getDisplayStack(plainResult));
     }
-  }
-
-  /** {@return Instance of the shapeless extension, or null if the recipe is invalid for display} */
-  @Nullable
-  public static MaterialsCraftingExtension<ShapelessMaterialsRecipe> shapeless(ShapelessMaterialsRecipe recipe) {
-    List<Ingredient> parts = recipe.getIngredients();
-    for (int i = 0; i < recipe.getPartCount(); i++) {
-      if (parts.get(i).getItems().length == 0) {
-        return null;
-      }
-    }
-    return new MaterialsCraftingExtension<>(recipe);
+    setRecipe(builder, grid, holder, getWidth(holder), getHeight(holder), result, plainResult, materialSlots);
   }
 
   /** Gets the material slots for the given recipe */
@@ -82,20 +64,14 @@ public class MaterialsCraftingExtension<T extends CraftingRecipe & MaterialsCraf
     return new int[] {0};
   }
 
-  @Override
-  public ResourceLocation getRegistryName() {
-    return ResourceLocation.fromNamespaceAndPath("tconstruct", "jei/materials_crafting/" + Integer.toHexString(System.identityHashCode(recipe)));
-  }
-
-  /** Sets the recipe in the builder */
-  public static void setRecipe(ICraftingCategoryExtension self, IRecipeLayoutBuilder builder, ICraftingGridHelper craftingGridHelper, CraftingRecipe recipe, List<ItemStack> result, ItemStack plainResult, @Nullable int[] materialSlots) {
+  /** Links the output variant to every corresponding input in JEI's centered 3x3 grid. */
+  public static void setRecipe(IRecipeLayoutBuilder builder, ICraftingGridHelper craftingGridHelper, RecipeHolder<? extends CraftingRecipe> holder, int width, int height, List<ItemStack> result, ItemStack plainResult, @Nullable int[] materialSlots) {
+    CraftingRecipe recipe = holder.value();
     builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStack(plainResult);
 
     // apply ingredient stacks
     List<List<ItemStack>> inputStacks = recipe.getIngredients().stream().map(ingredient -> List.of(ingredient.getItems())).toList();
     // shapeless needs its width and height set, but we also want to recover those sizes, so calculate it locally
-    int width = self.getWidth();
-    int height = self.getHeight();
     if (width <= 0 || height <= 0) {
       width = height = getShapelessSize(inputStacks.size());
       builder.setShapeless();
@@ -103,8 +79,8 @@ public class MaterialsCraftingExtension<T extends CraftingRecipe & MaterialsCraf
     List<IRecipeSlotBuilder> inputs = craftingGridHelper.createAndSetInputs(builder, VanillaTypes.ITEM_STACK, inputStacks, width, height);
     IRecipeSlotBuilder output = craftingGridHelper.createAndSetOutputs(builder, result);
     if (inputs.size() != 9) {
-      Mantle.logger.error("Failed to create focus link for {} as the layout {} is not 3x3", self.getRegistryName(), builder.getClass().getName());
-    } else if (materialSlots != null) {
+      Mantle.logger.error("Failed to create focus link for {} as the layout {} is not 3x3", holder.id(), builder.getClass().getName());
+    } else if (materialSlots != null && materialSlots.length > 0 && Arrays.stream(materialSlots).allMatch(i -> inputStacks.get(i).size() == result.size())) {
       // apply focus links
       int finalWidth = width;
       int finalHeight = height;
@@ -113,11 +89,6 @@ public class MaterialsCraftingExtension<T extends CraftingRecipe & MaterialsCraf
         Arrays.stream(materialSlots).mapToObj(i -> inputs.get(MantleJEIConstants.getCraftingIndex(i, finalWidth, finalHeight)))
       ).toArray(IRecipeSlotBuilder[]::new));
     }
-  }
-
-  @Override
-  public void setRecipe(IRecipeLayoutBuilder builder, ICraftingGridHelper craftingGridHelper, IFocusGroup focuses) {
-    setRecipe(this, builder, craftingGridHelper, recipe, result, plainResult, materialSlots);
   }
 
   /** Gets the width and height of the grid for a shapeless recipe. */

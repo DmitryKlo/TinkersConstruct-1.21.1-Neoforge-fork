@@ -1,12 +1,12 @@
 package slimeknights.tconstruct.smeltery.block.entity.module;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -61,52 +61,29 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
     super.resetHandler();
   }
 
-  /** Called on servant load to ensure the handler is present in the cache */
+  /** A new block entity at an existing position may expose a different capability. */
   public void ensureTankPresent(BlockEntity be) {
-    BlockPos pos = be.getBlockPos();
-    if (tankHandlers != null && !tankHandlers.containsKey(pos)) {
-      Level level = getLevel();
-      IFluidHandler handler = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, be.getBlockState(), be, null);
-      if (handler != null) {
-        tankHandlers.put(pos, handler);
-      }
+    if (tankHandlers != null) {
+      tankHandlers.remove(be.getBlockPos());
     }
+    if (be.getBlockPos().equals(lastPos)) super.resetHandler();
   }
 
-  /** Gets the map from position to fluid handler */
+  /** Refresh capabilities even if the owner changed without a structure rebuild. */
   private Map<BlockPos, IFluidHandler> getTankHandlers() {
-    if (tankHandlers == null) {
-      tankHandlers = new LinkedHashMap<>();
-    }
-
-    /*
-     * Client block entities and their capabilities may arrive a few ticks
-     * after the controller update. An empty one-shot cache therefore makes the
-     * fuel gauge report "no tank" forever. Retry only unresolved positions;
-     * resolved handlers remain stable until a structure rebuild clears them.
-     */
     Level world = getLevel();
     List<BlockPos> positions = tankSupplier.get();
+    Map<BlockPos, IFluidHandler> handlers = new LinkedHashMap<>();
     for (BlockPos pos : positions) {
-      if (!tankHandlers.containsKey(pos)) {
-        BlockEntity te = world.getBlockEntity(pos);
-        if (te != null) {
-          BlockState state = te.getBlockState();
-          IFluidHandler handler = world.getCapability(Capabilities.FluidHandler.BLOCK, pos, state, te, null);
-          if (handler != null) {
-            tankHandlers.put(pos, handler);
-          }
-        }
-      }
+      if (!world.isLoaded(pos)) continue;
+      var handler = world.getCapability(Capabilities.FluidHandler.BLOCK, pos, null);
+      if (handler != null) handlers.put(pos, handler);
     }
-    if (!positions.isEmpty()) {
-      knownTankCount = positions.size();
-    } else if (!tankHandlers.isEmpty()) {
-      knownTankCount = tankHandlers.size();
-    }
-    return tankHandlers;
+    tankHandlers = handlers;
+    fluidHandler = handlers.get(lastPos);
+    if (!positions.isEmpty()) knownTankCount = positions.size();
+    return handlers;
   }
-
 
   /* Fuel finding */
 
@@ -115,8 +92,7 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
    * @param pos  Position
    * @return   Temperature of the consumed fuel, 0 if none found
    */
-  private int tryFuelPosition(BlockPos pos, boolean consume) {
-    IFluidHandler tankCap = getTankHandlers().get(pos);
+  private int tryFuelPosition(BlockPos pos, IFluidHandler tankCap, boolean consume) {
     if (tankCap != null) {
       int temperature = tryLiquidFuel(tankCap, consume);
       if (temperature > 0) {
@@ -135,24 +111,13 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
    */
   @Override
   public int findFuel(boolean consume) {
-    if (fluidHandler != null) {
-      int temperature = tryLiquidFuel(fluidHandler, consume);
-      if (temperature > 0) {
-        return temperature;
-      }
-    } else if (lastPos != NULL_POS) {
-      int posTemp = tryFuelPosition(lastPos, consume);
-      if (posTemp > 0) {
-        return posTemp;
-      }
-    }
-
-    for (BlockPos pos : tankSupplier.get()) {
-      if (!pos.equals(lastPos)) {
-        int posTemp = tryFuelPosition(pos, consume);
-        if (posTemp > 0) {
-          return posTemp;
-        }
+    var handlers = getTankHandlers();
+    int last = tryFuelPosition(lastPos, handlers.get(lastPos), consume);
+    if (last > 0) return last;
+    for (var entry : handlers.entrySet()) {
+      if (!entry.getKey().equals(lastPos)) {
+        int found = tryFuelPosition(entry.getKey(), entry.getValue(), consume);
+        if (found > 0) return found;
       }
     }
 
@@ -232,23 +197,23 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
       return List.of();
     }
 
-    Map<Fluid, FuelInfo> fuels = new LinkedHashMap<>();
+    // A removed fuel recipe should not hide fluid still stored in the tank.
+    record Contents(Fluid fluid, DataComponentPatch components) {}
+    Map<Contents, FuelInfo> fuels = new LinkedHashMap<>();
     int totalCapacity = 0;
     for (IFluidHandler handler : handlers) {
       for (int tank = 0; tank < handler.getTanks(); tank++) {
-        totalCapacity += handler.getTankCapacity(tank);
+        totalCapacity = Math.clamp((long) totalCapacity + handler.getTankCapacity(tank), 0, Integer.MAX_VALUE);
         FluidStack fluid = handler.getFluidInTank(tank);
         if (!fluid.isEmpty()) {
-          var recipe = findRecipe(fluid.getFluid());
-          if (recipe != null) {
-            fuels.compute(fluid.getFluid(), (key, info) -> {
-              if (info == null) {
-                return FuelInfo.of(fluid, fluid.getAmount(), 0, recipe.getTemperature());
-              }
-              info.add(fluid.getAmount(), 0);
-              return info;
-            });
-          }
+          fuels.compute(new Contents(fluid.getFluid(), fluid.getComponentsPatch()), (key, info) -> {
+            if (info == null) {
+              var recipe = findRecipe(key.fluid());
+              return FuelInfo.of(fluid, fluid.getAmount(), 0, recipe == null ? 0 : recipe.getTemperature());
+            }
+            info.add(fluid.getAmount(), 0);
+            return info;
+          });
         }
       }
     }
@@ -302,9 +267,6 @@ public class MultitankFuelModule extends FuelModule implements IFluidHandler {
 
   /** Gets the most recently used fluid */
   public FluidStack getLastFluid() {
-    if (fluidHandler != null) {
-      return getFirstFluid(fluidHandler);
-    }
     BlockPos pos;
     if (lastPos.getY() != NULL_POS.getY()) {
       pos = lastPos;

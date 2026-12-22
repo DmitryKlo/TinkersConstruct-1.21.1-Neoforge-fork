@@ -5,6 +5,7 @@
       "prop": "glass_recipe_fix"
     }
   ],
+  "parent": "minecraft:recipes/root",
   "criteria": {
     "has_ender_eye": {
       "conditions": {
@@ -33,6 +34,5 @@
     "recipes": [
       "tconstruct:common/glass/vanilla/end_crystal"
     ]
-  },
-  "sends_telemetry_event": true
+  }
 }

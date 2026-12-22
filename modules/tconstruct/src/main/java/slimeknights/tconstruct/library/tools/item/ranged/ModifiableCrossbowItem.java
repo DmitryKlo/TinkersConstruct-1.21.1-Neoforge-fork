@@ -1,9 +1,7 @@
 package slimeknights.tconstruct.library.tools.item.ranged;
 
-import lombok.Getter;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.CriteriaTriggers;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -35,6 +33,7 @@ import net.neoforged.neoforge.common.ItemAbilities;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import slimeknights.mantle.client.TooltipKey;
+import slimeknights.mantle.util.RegistryHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.library.client.item.ModifiableCrossbowClientExtension;
@@ -67,7 +66,6 @@ public class ModifiableCrossbowItem extends ModifiableLauncherItem {
   /** Key containing the stored crossbow ammo */
   public static final ResourceLocation KEY_CROSSBOW_AMMO = TConstruct.getResource("crossbow_ammo");
   private static final String PROJECTILE_KEY = "item.minecraft.crossbow.projectile";
-  @Getter
   private final Predicate<ItemStack> supportedHeldProjectiles;
   /** If true, adds the item data to the drawback model. Its a bit less efficient but produces better models. False will just set a boolean. */
   private final boolean storeDrawingItem;
@@ -93,6 +91,18 @@ public class ModifiableCrossbowItem extends ModifiableLauncherItem {
   /* Properties */
 
   @Override
+  public Predicate<ItemStack> getSupportedHeldProjectiles(ItemStack stack) {
+    return supportedHeldProjectiles;
+  }
+
+  @Override
+  @Deprecated
+  public Predicate<ItemStack> getSupportedHeldProjectiles() {
+    return supportedHeldProjectiles;
+  }
+
+  @Override
+  @Deprecated // Required by ProjectileWeaponItem in 1.21.1; callers use the stack-aware overload.
   public Predicate<ItemStack> getAllSupportedProjectiles() {
     return ARROW_ONLY;
   }
@@ -151,12 +161,12 @@ public class ModifiableCrossbowItem extends ModifiableLauncherItem {
       }
 
       // if we have ammo, start charging
-      ItemStack ammo = BowAmmoModifierHook.getAmmo(tool, bow, player, getSupportedHeldProjectiles());
+      ItemStack ammo = BowAmmoModifierHook.getAmmo(tool, bow, player, getSupportedHeldProjectiles(bow));
       if (!ammo.isEmpty() || tool.getModifiers().has(TinkerTags.Modifiers.CHARGE_EMPTY_BOW_WITH_DRAWTIME)) {
         GeneralInteractionModifierHook.startDrawing(tool, player, 1);
         if (!ammo.isEmpty()) {
           if (storeDrawingItem) {
-            persistentData.put(KEY_DRAWBACK_AMMO, ammo.save(RegistryAccess.EMPTY, new CompoundTag()));
+            persistentData.put(KEY_DRAWBACK_AMMO, ammo.save(level.registryAccess(), new CompoundTag()));
           } else {
             // boolean is enough to get detected by the property override, but won't bother the model
             persistentData.putBoolean(KEY_DRAWBACK_AMMO, true);
@@ -228,7 +238,7 @@ public class ModifiableCrossbowItem extends ModifiableLauncherItem {
 
       // the ammo has a stack size that may be greater than 1 (meaning multishot)
       // when creating the ammo stacks, we use split, so its getting smaller each time
-      ItemStack ammo = ItemStack.parseOptional(RegistryAccess.EMPTY, heldAmmo);
+      ItemStack ammo = ItemStack.parseOptional(level.registryAccess(), heldAmmo);
       float startAngle = getAngleStart(ammo.getCount());
       int primaryIndex = ammo.getCount() / 2;
       for (int arrowIndex = 0; arrowIndex < ammo.getCount(); arrowIndex++) {
@@ -316,11 +326,11 @@ public class ModifiableCrossbowItem extends ModifiableLauncherItem {
 
     // find ammo and store it on the bow
     Player player = living instanceof Player p ? p : null;
-    ItemStack ammo = BowAmmoModifierHook.consumeAmmo(tool, bow, living, player, getSupportedHeldProjectiles());
+    ItemStack ammo = BowAmmoModifierHook.consumeAmmo(tool, bow, living, player, getSupportedHeldProjectiles(bow));
     if (!ammo.isEmpty()) {
       level.playSound(null, living.getX(), living.getY(), living.getZ(), SoundEvents.CROSSBOW_LOADING_END, SoundSource.PLAYERS, 1.0F, 1.0F / (level.getRandom().nextFloat() * 0.5F + 1.0F) + 0.2F);
       if (!level.isClientSide) {
-        CompoundTag ammoNBT = (CompoundTag)ammo.save(RegistryAccess.EMPTY, new CompoundTag());
+        CompoundTag ammoNBT = (CompoundTag)ammo.save(level.registryAccess(), new CompoundTag());
         persistentData.put(KEY_CROSSBOW_AMMO, ammoNBT);
         // if the crossbow broke during loading, fire immediately
         if (tool.isBroken()) {
@@ -337,7 +347,7 @@ public class ModifiableCrossbowItem extends ModifiableLauncherItem {
     // if we have ammo, render that in the tooltip
     CompoundTag heldAmmo = tool.getPersistentData().getCompound(KEY_CROSSBOW_AMMO);
     if (!heldAmmo.isEmpty()) {
-      ItemStack heldStack = ItemStack.parseOptional(RegistryAccess.EMPTY, heldAmmo);
+      ItemStack heldStack = ItemStack.parseOptional(player == null ? RegistryHelper.activeRegistries() : player.registryAccess(), heldAmmo);
       if (!heldStack.isEmpty()) {
         // basic info: item and count
         MutableComponent component = Component.translatable(PROJECTILE_KEY);

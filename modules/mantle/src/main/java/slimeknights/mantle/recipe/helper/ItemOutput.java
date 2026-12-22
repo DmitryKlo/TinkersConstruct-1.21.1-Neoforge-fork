@@ -250,7 +250,7 @@ public abstract class ItemOutput implements Supplier<ItemStack> {
         json.addProperty("count", count);
       }
       if (count > 0 && nbt != null) {
-        json.add("nbt", NBTLoadable.ALLOW_STRING.serialize(nbt));
+        json.add("nbt", NBTLoadable.ALLOW_STRING.serializeField(nbt));
       }
       return json;
     }

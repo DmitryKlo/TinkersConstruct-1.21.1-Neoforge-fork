@@ -3,6 +3,10 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/nickel"
+    },
+    {
+      "type": "mantle:tag_filled",
+      "tag": "c:storage_blocks/raw_tin"
     }
   ],
   "type": "tconstruct:ore_melting",

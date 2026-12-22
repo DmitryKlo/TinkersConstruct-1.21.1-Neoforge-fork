@@ -4,9 +4,10 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.ingredient.ICraftingGridHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.category.extensions.vanilla.crafting.ICraftingCategoryExtension;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import slimeknights.mantle.recipe.ingredient.compat.AbstractIngredient;
 import slimeknights.mantle.client.SafeClientAccess;
 import slimeknights.tconstruct.library.recipe.ingredient.MaterialValueIngredient;
 import slimeknights.tconstruct.library.recipe.material.MaterialRecipeCache;
@@ -24,45 +25,37 @@ import java.util.stream.IntStream;
  */
 @Deprecated
 @SuppressWarnings("removal")
-public class ShapedMaterialExtension implements ICraftingCategoryExtension {
-  private final ShapedMaterialRecipe recipe;
-  private final ItemStack plainResult;
-  private final List<ItemStack> result;
-  private final int[] materialSlots;
-  public ShapedMaterialExtension(ShapedMaterialRecipe recipe) {
-    this.recipe = recipe;
+public class ShapedMaterialExtension implements ICraftingCategoryExtension<ShapedMaterialRecipe> {
+  @Override
+  public void setRecipe(RecipeHolder<ShapedMaterialRecipe> holder, IRecipeLayoutBuilder builder, ICraftingGridHelper grid, IFocusGroup focuses) {
+    var recipe = holder.value();
     MaterialValueIngredient materials = recipe.getMaterial();
-    plainResult = recipe.getResultItem(Objects.requireNonNull(SafeClientAccess.getRegistryAccess()));
+    ItemStack plainResult = recipe.getResultItem(Objects.requireNonNull(SafeClientAccess.getRegistryAccess())).copy();
+    List<ItemStack> result;
     if (materials != null) {
-      this.result = MaterialRecipeCache.getAllRecipes().stream().filter(materials::test).flatMap(mat -> {
+      result = MaterialRecipeCache.getAllRecipes().stream().filter(materials::test).flatMap(mat -> {
         ItemStack stack = plainResult.copy();
         recipe.setMaterial(stack, mat.getMaterial().getVariant());
         // add one copy of the stack per item in the nested ingredient, so the lengths match up
         return IntStream.range(0, mat.getIngredient().getItems().length).mapToObj(i -> stack);
       }).toList();
     } else {
-      this.result = List.of(plainResult);
+      result = List.of(plainResult);
     }
-    this.materialSlots = new int[0];
+    List<Ingredient> inputs = recipe.getIngredients();
+    int[] materialSlots = IntStream.range(0, inputs.size())
+      .filter(i -> AbstractIngredient.unwrap(inputs.get(i)) instanceof MaterialValueIngredient).toArray();
+    MaterialsCraftingExtension.setRecipe(builder, grid, holder, getWidth(holder), getHeight(holder),
+      result.isEmpty() ? List.of(plainResult) : result, plainResult, materialSlots);
   }
 
   @Override
-  public int getWidth() {
-    return recipe.getWidth();
+  public int getWidth(RecipeHolder<ShapedMaterialRecipe> holder) {
+    return holder.value().getWidth();
   }
 
   @Override
-  public int getHeight() {
-    return recipe.getHeight();
-  }
-
-  @Override
-  public ResourceLocation getRegistryName() {
-    return ResourceLocation.fromNamespaceAndPath("tconstruct", "jei/shaped_material/" + Integer.toHexString(System.identityHashCode(recipe)));
-  }
-
-  @Override
-  public void setRecipe(IRecipeLayoutBuilder builder, ICraftingGridHelper craftingGridHelper, IFocusGroup focusGroup) {
-    MaterialsCraftingExtension.setRecipe(this, builder, craftingGridHelper, recipe, result, plainResult, materialSlots);
+  public int getHeight(RecipeHolder<ShapedMaterialRecipe> holder) {
+    return holder.value().getHeight();
   }
 }

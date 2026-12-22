@@ -7,15 +7,15 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import slimeknights.mantle.util.compat.NonNullFunction;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.network.MantleNetwork;
 import slimeknights.mantle.network.packet.SwingArmPacket;
 
 import javax.annotation.Nullable;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Logic to handle offhand having its own cooldown
@@ -27,19 +27,11 @@ public class OffhandCooldownTracker {
   @Deprecated(forRemoval = true)
   public static final NonNullFunction<OffhandCooldownTracker,Float> COOLDOWN_TRACKER = OffhandCooldownTracker::getCooldown;
 
-  /**
-   * Capability instance for offhand cooldown
-   */
-  private static final Map<Player, OffhandCooldownTracker> TRACKERS = new WeakHashMap<>();
+  private static final AttachmentType<OffhandCooldownTracker> TRACKERS =
+    AttachmentType.builder(holder -> new OffhandCooldownTracker((Player) holder)).build();
 
-  /** Registers the capability and subscribes to event listeners */
-  public static void init() {
-    // TODO 1.21: migrate this to an entity attachment if persistence becomes necessary.
-  }
-
-  /** Registers the capability with the event bus */
-  public static void register(RegisterCapabilitiesEvent event) {
-    // no-op until the attachment migration is wired.
+  public static void register(RegisterEvent event) {
+    event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, KEY, () -> TRACKERS);
   }
 
   /** Player receiving cooldowns */
@@ -116,7 +108,7 @@ public class OffhandCooldownTracker {
   /** Gets the tracker instance for the target entity */
   @Nullable
   public static OffhandCooldownTracker get(Player player) {
-    return TRACKERS.computeIfAbsent(player, OffhandCooldownTracker::new);
+    return player == null ? null : player.getData(TRACKERS);
   }
 
   /**

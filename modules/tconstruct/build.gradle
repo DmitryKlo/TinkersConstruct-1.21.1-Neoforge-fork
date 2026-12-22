@@ -31,6 +31,21 @@ repositories {
             includeGroup 'maven.modrinth'
         }
     }
+    maven {
+        name = 'Latvian Maven'
+        url = 'https://maven.latvian.dev/releases'
+        content {
+            includeGroup 'dev.latvian.mods'
+            includeGroup 'dev.latvian.apps'
+        }
+    }
+    maven {
+        name = 'JitPack'
+        url = 'https://jitpack.io'
+        content {
+            includeGroup 'com.github.rtyley'
+        }
+    }
 }
 
 neoForge {
@@ -59,14 +74,15 @@ sourceSets.main.resources {
     srcDir 'src/upstream/resources/generated'
     exclude '.cache'
     exclude 'pack.mcmeta'
-    exclude 'META-INF/accesstransformer.cfg'
     exclude 'data/tconstruct/recipes/**'
-    // The pinned upstream resource tree is 1.20.1; its worldgen JSON uses registries and codecs removed in 1.21.1.
-    exclude 'data/tconstruct/worldgen/**'
+    // The pinned upstream tree is 1.20.1. Exclude its obsolete resources in processResources below.
+    // Keep the root generated 1.21 resources: they contain the ported placed and configured features.
 }
 
 tasks.named('processResources', ProcessResources).configure {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    def langOverrides = project.file('src/main/lang-overrides.json')
+    inputs.file(langOverrides).withPathSensitivity(PathSensitivity.RELATIVE)
     def upstreamRoot = project.file('src/upstream/resources').toPath()
     exclude { details ->
         if (!details.file.toPath().startsWith(upstreamRoot)) {
@@ -77,9 +93,11 @@ tasks.named('processResources', ProcessResources).configure {
             || path == 'META-INF/accesstransformer.cfg'
             || path.startsWith('data/tconstruct/recipes/')
             || path.startsWith('data/tconstruct/worldgen/')
-            || path.startsWith('data/tconstruct/advancements/recipes/')
+            || path.startsWith('data/tconstruct/advancements/')
+            || path.startsWith('data/tconstruct/loot_tables/')
             || path == 'data/tconstruct/tinkering/modifiers/sticky.json'
             || path.startsWith('data/tconstruct/forge/')
+            || path.startsWith('data/forge/')
             || path.matches('data/[^/]+/tags/(blocks|items|fluids|entity_types)/.*')
     }
     filesMatching('assets/tconstruct/book/**/appearance.json') {
@@ -157,10 +175,30 @@ tasks.named('processResources', ProcessResources).configure {
     doLast {
         def langDir = new File(destinationDir, 'assets/tconstruct/lang')
         if (langDir.exists()) {
+            def overrides = new groovy.json.JsonSlurper().parse(langOverrides)
+            def english = new groovy.json.JsonSlurper().parse(new File(langDir, 'en_us.json'))
+            english.putAll(overrides.en_us ?: [:])
+            // Translations may reorder arguments, but must not drop, renumber or change their types.
+            def parameters = { String message ->
+                int next = 0
+                def args = []
+                (message =~ /%%|%(?:(\d+)\$)?([a-zA-Z])/).each { match, position, type ->
+                    if (type != null) {
+                        args.add((position ?: (++next).toString()) + type)
+                    }
+                }
+                args.sort()
+            }
+            def expected = english.collectEntries { key, value -> [(key): parameters(value)] }
             langDir.eachFileMatch(groovy.io.FileType.FILES, ~/.*\.json/) { langFile ->
                 def parsedLang = new groovy.json.JsonSlurper().parse(langFile)
                 if (parsedLang instanceof Map) {
-                    parsedLang.putIfAbsent('config.jade.plugin_tconstruct.smeltery_info', 'Smeltery information')
+                    parsedLang.putAll(overrides[langFile.name - '.json'] ?: [:])
+                    parsedLang.each { key, value ->
+                        if (expected.containsKey(key) && expected[key] != parameters(value)) {
+                            throw new GradleException("Invalid translation arguments in ${langFile.name}: ${key}")
+                        }
+                    }
                     langFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(parsedLang)) + '\n'
                 }
             }
@@ -219,16 +257,7 @@ tasks.named('processResources', ProcessResources).configure {
         normalize = { Object node, String key ->
             if (node instanceof Map) {
                 if (node.type == 'neoforge:conditional' && node.recipes instanceof List) {
-                    def fallback = node.recipes.find { entry ->
-                        entry instanceof Map && entry.'neoforge:conditions' instanceof List
-                            && entry.'neoforge:conditions'.any { condition -> condition instanceof Map && condition.type == 'neoforge:true' }
-                    }
-                    if (fallback == null) {
-                        fallback = node.recipes.find { entry -> entry instanceof Map && entry.recipe instanceof Map }
-                    }
-                    if (fallback instanceof Map && fallback.recipe instanceof Map) {
-                        return normalize(fallback.recipe, key)
-                    }
+                    throw new GradleException('Unported conditional recipe: generate mutually exclusive variants before packaging')
                 }
 
                 Map normalized = node.collectEntries { entry ->
@@ -290,9 +319,10 @@ dependencies {
     compileOnly "org.projectlombok:lombok:${lombokVersion}"
     annotationProcessor "org.projectlombok:lombok:${lombokVersion}"
 
-    compileOnly "mezz.jei:jei-${rootProject.minecraft_version}-common-api:${jei_version}"
-    compileOnly "mezz.jei:jei-${rootProject.minecraft_version}-neoforge-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${rootProject.minecraft_version}-common-api:${rootProject.jei_version}"
+    compileOnly "mezz.jei:jei-${rootProject.minecraft_version}-neoforge-api:${rootProject.jei_version}"
     compileOnly "maven.modrinth:nvQzSEkH:${jade_version_id}"
+    compileOnly "dev.latvian.mods:kubejs-neoforge:${rootProject.kubejs_version}"
 }
 
 var generateTConstructModMetadata = tasks.register('generateTConstructModMetadata', ProcessResources) {
@@ -304,6 +334,7 @@ var generateTConstructModMetadata = tasks.register('generateTConstructModMetadat
             mod_name               : tconstruct_mod_name,
             mod_license            : tconstruct_mod_license,
             mod_version            : tconstruct_mod_version,
+            mantle_version         : project(':mantle').version.toString(),
             mod_authors            : tconstruct_mod_authors,
             mod_description        : tconstruct_mod_description,
     ]
@@ -325,6 +356,10 @@ java {
     withSourcesJar()
 }
 
+tasks.withType(Jar).configureEach {
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
+}
+
 tasks.named('sourcesJar').configure {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude 'data/tconstruct/tinkering/modifiers/sticky.json'
@@ -334,12 +369,27 @@ def verifyTConstructJarContents = tasks.register('verifyTConstructJarContents') 
     dependsOn tasks.named('jar')
     def jarFile = tasks.named('jar').flatMap { it.archiveFile }
     inputs.file jarFile
+    def generated = project(':').file('src/generated/resources')
+    def resources = project.fileTree(generated) {
+        include 'data/tconstruct/worldgen/**/*.json'
+        include 'data/tconstruct/advancement/**/*.json'
+        exclude 'data/tconstruct/advancement/recipes/**'
+        include 'data/minecraft/tags/block/beacon_base_blocks.json'
+    }
+    inputs.files(resources).withPathSensitivity(PathSensitivity.RELATIVE)
 
     doLast {
         def archive = new java.util.zip.ZipFile(jarFile.get().asFile)
         def relativePaths
         try {
             relativePaths = archive.entries().findAll { !it.directory }.collect { it.name }
+            resources.each { file ->
+                def path = generated.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                def entry = archive.getEntry(path)
+                if (entry == null || archive.getInputStream(entry).withCloseable { new groovy.json.JsonSlurper().parse(it) } != new groovy.json.JsonSlurper().parse(file)) {
+                    throw new GradleException("Missing or shadowed generated resource: ${path}")
+                }
+            }
         } finally {
             archive.close()
         }
@@ -356,8 +406,25 @@ def verifyTConstructJarContents = tasks.register('verifyTConstructJarContents') 
             }
         }
         [
+            'META-INF/LICENSE',
+            'META-INF/neoforge.mods.toml',
+            'META-INF/enumextensions.json',
             'META-INF/tconstruct-upstream.json',
-            'assets/tconstruct/textures/gui/heating_structure.png'
+            'META-INF/accesstransformer.cfg',
+            'kubejs.plugins.txt',
+            'data/minecraft/tags/block/beacon_base_blocks.json',
+            'data/tconstruct/advancement/internal/starting_book.json',
+            'data/tconstruct/advancement/world/sky_island.json',
+            'data/tconstruct/loot_table/gameplay/starting_book.json',
+            'data/tconstruct/worldgen/placed_feature/cobalt_ore_large.json',
+            'data/tconstruct/worldgen/placed_feature/cobalt_ore_small.json',
+            'data/tconstruct/worldgen/placed_feature/earth_geode.json',
+            'data/tconstruct/worldgen/placed_feature/ender_geode.json',
+            'data/tconstruct/worldgen/placed_feature/ichor_geode.json',
+            'data/tconstruct/worldgen/placed_feature/sky_geode.json',
+            'assets/tconstruct/textures/gui/heating_structure.png',
+            'assets/tconstruct/Credits.txt',
+            'assets/tconstruct/sounds/_credits.txt'
         ].each { required ->
             if (!relativePaths.contains(required)) {
                 throw new GradleException("${jarFile.get().asFile.name} is missing ${required}")

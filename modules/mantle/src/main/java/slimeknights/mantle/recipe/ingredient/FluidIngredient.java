@@ -10,11 +10,14 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.fluids.FluidStack;
 import slimeknights.mantle.data.loadable.IAmLoadable;
 import slimeknights.mantle.data.loadable.Loadable;
 import slimeknights.mantle.data.loadable.Loadables;
+import slimeknights.mantle.data.loadable.common.CodecLoadable;
 import slimeknights.mantle.data.loadable.common.FluidStackLoadable;
+import slimeknights.mantle.data.loadable.field.ContextKey;
 import slimeknights.mantle.data.loadable.field.LegacyField;
 import slimeknights.mantle.data.loadable.mapping.EitherLoadable;
 import slimeknights.mantle.data.loadable.primitive.IntLoadable;
@@ -48,11 +51,41 @@ public abstract class FluidIngredient implements IAmLoadable {
   private static final RecordLoadable<TagMatch> TAG_MATCH = RecordLoadable.create(Loadables.FLUID_TAG.requiredField("tag", i -> i.tag), IntLoadable.FROM_ONE.requiredField("amount", i -> i.amount), FluidIngredient::of);
   /** Loadable for tag matches */
   private static final Loadable<Compound> COMPOUND = loadableBuilder().build(NETWORK).list(2).flatXmap(Compound::new, c -> c.ingredients);
-  /** Loadable for any fluid ingredient */
-  public static final Loadable<FluidIngredient> LOADABLE = loadableBuilder().array(COMPOUND).build(NETWORK);
+  private static final Loadable<FluidIngredient> SIMPLE = loadableBuilder().array(COMPOUND).build(NETWORK);
+  private static final RecordLoadable<Conditional> CONDITIONAL = RecordLoadable.create(
+    new CodecLoadable<>(ICondition.CODEC).requiredField("condition", c -> c.condition),
+    SIMPLE.requiredField("if_true", c -> c.ifTrue),
+    SIMPLE.requiredField("if_false", c -> c.ifFalse),
+    ContextKey.CONDITION_CONTEXT.nullableField(), Conditional::new);
+  /** The network form always contains just the server-selected fluid stacks. */
+  public static final Loadable<FluidIngredient> LOADABLE = loadableBuilder().key("condition", CONDITIONAL).array(COMPOUND).build(NETWORK);
 
 
   /* Constructors */
+
+  public static FluidIngredient conditional(ICondition condition, FluidIngredient ifTrue, FluidIngredient ifFalse) {
+    return new Conditional(condition, ifTrue, ifFalse, null);
+  }
+
+  /** Keep both branches for datagen, and evaluate once per datapack reload on the server. */
+  private static final class Conditional extends FluidIngredient {
+    private final ICondition condition;
+    private final FluidIngredient ifTrue, ifFalse;
+    private final FluidIngredient selected;
+
+    private Conditional(ICondition condition, FluidIngredient ifTrue, FluidIngredient ifFalse, ICondition.IContext context) {
+      this.condition = condition;
+      this.ifTrue = ifTrue;
+      this.ifFalse = ifFalse;
+      this.selected = context == null || condition.test(context) ? ifTrue : ifFalse;
+    }
+
+    @Override public Loadable<Conditional> loadable() { return CONDITIONAL; }
+    @Override public boolean test(Fluid fluid) { return selected.test(fluid); }
+    @Override public boolean test(FluidStack stack) { return selected.test(stack); }
+    @Override public int getAmount(Fluid fluid) { return selected.getAmount(fluid); }
+    @Override protected List<FluidStack> getAllFluids() { return selected.getAllFluids(); }
+  }
 
   /**
    * Creates a new ingredient using the given fluid and amount

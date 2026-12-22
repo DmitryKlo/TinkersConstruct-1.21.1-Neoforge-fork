@@ -1,5 +1,6 @@
 package slimeknights.mantle.recipe.helper;
 
+import com.google.common.collect.MapMaker;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.MapCodec;
@@ -16,8 +17,6 @@ import slimeknights.mantle.data.JsonCodec;
 
 import javax.annotation.Nullable;
 import java.util.function.BiFunction;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
@@ -25,7 +24,7 @@ import java.util.Map;
  * @param <T>  Recipe class
  */
 public interface LoggingRecipeSerializer<T extends Recipe<?>> extends RecipeSerializer<T> {
-  Map<Recipe<?>, JsonElement> DATAGEN_JSON = Collections.synchronizedMap(new IdentityHashMap<>());
+  Map<Recipe<?>, JsonElement> DATAGEN_JSON = new MapMaker().weakKeys().makeMap();
 
   /** Wraps legacy JSON recipe parsing in the 1.21 codec entrypoint. */
   static <T extends Recipe<?>> MapCodec<T> codecFromJson(BiFunction<ResourceLocation, JsonObject, T> parser) {
@@ -80,11 +79,6 @@ public interface LoggingRecipeSerializer<T extends Recipe<?>> extends RecipeSeri
       Mantle.logger.error("{}: Error writing recipe of class {} and type {} to packet", this.getClass().getSimpleName(), recipe.getClass().getSimpleName(), recipe.getType(), e);
       throw e;
     }
-  }
-
-  @Override
-  default MapCodec<T> codec() {
-    return MapCodec.unit((T) null);
   }
 
   @Override

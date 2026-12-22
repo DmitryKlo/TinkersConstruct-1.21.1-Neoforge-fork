@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -13,7 +12,6 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import slimeknights.mantle.registration.ForgeRegistries;
 import slimeknights.tconstruct.smeltery.block.entity.CastingBlockEntity;
 
 import javax.annotation.Nonnull;
@@ -59,55 +57,32 @@ public class CastingFluidHandler implements IFluidHandler {
     }
 
     // update filter and capacity
-    int capacity = this.capacity;
-    if (filter == Fluids.EMPTY || this.capacity == 0) {
-      Fluid fluid = resource.getFluid();
-      capacity = tile.initNewCasting(resource, action);
+    if (fluid.isEmpty()) {
+      int capacity = tile.initNewCasting(resource, action);
       if (capacity <= 0) {
         return 0;
       }
-      if (action.execute()) {
-        this.capacity = capacity;
-        this.filter = fluid;
-      }
-    }
-
-    // if no fluid yet, copy it in
-    if (fluid.isEmpty()) {
       int amount = Math.min(capacity, resource.getAmount());
       if (action.execute()) {
+        this.capacity = capacity;
+        filter = resource.getFluid();
         fluid = resource.copyWithAmount(amount);
         tile.onContentsChanged();
       }
       return amount;
     }
 
-    // safety: should never be false, but good to check
     if (!FluidStack.isSameFluidSameComponents(resource, fluid)) {
       return 0;
     }
 
-    // if full, nothing to do
-    int space = capacity - fluid.getAmount();
-    if (space <= 0) {
-      return 0;
+    int space = tile.getRefillCapacity(action) - fluid.getAmount();
+    int amount = Math.clamp(space, 0, resource.getAmount());
+    if (amount > 0 && action.execute()) {
+      fluid.grow(amount);
+      tile.onContentsChanged();
     }
-    // if it fits, it grows
-    int amount = resource.getAmount();
-    if (amount < space) {
-      if (action.execute()) {
-        fluid.grow(amount);
-        tile.onContentsChanged();
-      }
-      return amount;
-    } else {
-      // too much? set to max
-      if (action.execute()) {
-        fluid.setAmount(capacity);
-        tile.onContentsChanged();
-      }
-      return space;
-    }
+    return amount;
   }
 
   @Nonnull
@@ -175,24 +150,28 @@ public class CastingFluidHandler implements IFluidHandler {
 
   /** Reads the tank from Tag */
   public void readFromTag(CompoundTag nbt, HolderLookup.Provider registries) {
+    reset();
     capacity = nbt.getInt(TAG_CAPACITY);
     if (nbt.contains(TAG_FLUID, Tag.TAG_COMPOUND)) {
       setFluid(FluidStack.parseOptional(registries, nbt.getCompound(TAG_FLUID)));
     }
     if (nbt.contains(TAG_FILTER, Tag.TAG_STRING)) {
-      Fluid fluid = ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(nbt.getString(TAG_FILTER)));
-      if (fluid != null) {
-        filter = fluid;
+      ResourceLocation id = ResourceLocation.tryParse(nbt.getString(TAG_FILTER));
+      if (id != null) {
+        filter = BuiltInRegistries.FLUID.getOptional(id).orElse(Fluids.EMPTY);
       }
     }
   }
 
-  /** Write the tank from NBT */
-  @SuppressWarnings("deprecation")
   public CompoundTag writeToTag(CompoundTag nbt) {
+    return writeToTag(nbt, tile.serializationRegistries());
+  }
+
+  /** Write the tank to NBT */
+  public CompoundTag writeToTag(CompoundTag nbt, HolderLookup.Provider registries) {
     nbt.putInt(TAG_CAPACITY, capacity);
     if (!fluid.isEmpty()) {
-      nbt.put(TAG_FLUID, fluid.save(tile.getLevel().registryAccess(), new CompoundTag()));
+      nbt.put(TAG_FLUID, fluid.save(registries));
     }
     if (filter != Fluids.EMPTY) {
       nbt.putString(TAG_FILTER, BuiltInRegistries.FLUID.getKey(filter).toString());

@@ -6,65 +6,82 @@ import net.minecraft.world.level.ItemLike;
 import slimeknights.mantle.recipe.data.ItemNameOutput;
 import slimeknights.mantle.recipe.helper.ItemOutput;
 import slimeknights.mantle.util.RegistryHelper;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator.DuelSidedListener;
+import slimeknights.tconstruct.common.recipe.ActiveRecipeCache;
+import slimeknights.tconstruct.library.recipe.casting.material.MaterialCastingRecipe;
+import slimeknights.tconstruct.library.recipe.casting.material.ToolCastingRecipe;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Lookup for items which are castable and other relevant information.
  */
 public class CastingRecipeLookup {
-  /** Set of all castable items */
-  private static final Map<Item,Boolean> CASTABLE_ITEMS = new HashMap<>();
-  /** List of tags that represent castable items */
-  private static final List<TagKey<Item>> CASTABLE_TAGS = new ArrayList<>();
-  /** Function to evaluate whether something is castable */
-  private static final Function<Item,Boolean> COMPUTE_CASTABLE = item -> {
-    for (TagKey<Item> tag : CASTABLE_TAGS) {
-      if (RegistryHelper.contains(tag, item)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  /** Cache invalidator */
-  private static final DuelSidedListener INVALIDATOR = RecipeCacheInvalidator.addDuelSidedListener(() -> {
-    CASTABLE_ITEMS.clear();
-    CASTABLE_TAGS.clear();
-  });
-
   private CastingRecipeLookup() {}
 
-  /** Marks the given item as castable */
-  public static void registerCastable(ItemLike item) {
-    INVALIDATOR.checkClear();
-    CASTABLE_ITEMS.put(item.asItem(), true);
-  }
+  private static final class Index {
+    final Set<Item> items = new HashSet<>();
+    final List<TagKey<Item>> tags = new ArrayList<>();
+    final Map<Item,Boolean> lookup = new ConcurrentHashMap<>();
 
-  /** Marks the given tag as castable */
-  public static void registerCastable(TagKey<Item> tag) {
-    INVALIDATOR.checkClear();
-    CASTABLE_TAGS.add(tag);
-  }
+    void add(ItemOutput output) {
+      TagKey<Item> tag = output.getTag();
+      if (tag != null) {
+        tags.add(tag);
+      } else if (!(output instanceof ItemNameOutput) && !output.isEmpty()) {
+        items.add(output.get().getItem());
+      }
+    }
 
-  /** Marks the given item output as castable */
-  public static void registerCastable(ItemOutput output) {
-    TagKey<Item> tag = output.getTag();
-    if (tag != null) {
-      registerCastable(tag);
-    // item name output fails here, but that only happens at datagen so just ignore that
-    } else if (!output.isEmpty() && output.getClass() != ItemNameOutput.class) {
-      registerCastable(output.get().getItem());
+    boolean contains(Item item) {
+      if (items.contains(item)) return true;
+      for (TagKey<Item> tag : tags) {
+        if (RegistryHelper.contains(tag, item)) return true;
+      }
+      return false;
     }
   }
 
-  /** Checks if the given item is castable */
+  private static final ActiveRecipeCache<Index> CACHE = new ActiveRecipeCache<>(recipes -> {
+    Index index = new Index();
+    for (var holder : recipes) {
+      if (holder.value() instanceof ItemCastingRecipe recipe) {
+        index.add(recipe.result);
+      } else if (holder.value() instanceof PotionCastingRecipe recipe) {
+        index.items.add(recipe.result);
+      } else if (holder.value() instanceof MaterialCastingRecipe recipe) {
+        index.items.add(recipe.getCastableItem().asItem());
+      } else if (holder.value() instanceof ToolCastingRecipe recipe) {
+        index.items.add(recipe.getCastableItem().asItem());
+      }
+    }
+    return index;
+  });
+
+  public static void registerCastable(ItemLike item) {
+    Index index = CACHE.get();
+    index.items.add(item.asItem());
+    index.lookup.remove(item.asItem());
+  }
+
+  public static void registerCastable(TagKey<Item> tag) {
+    Index index = CACHE.get();
+    index.tags.add(tag);
+    index.lookup.clear();
+  }
+
+  public static void registerCastable(ItemOutput output) {
+    Index index = CACHE.get();
+    index.add(output);
+    index.lookup.clear();
+  }
+
   public static boolean isCastable(ItemLike item) {
-    return CASTABLE_ITEMS.computeIfAbsent(item.asItem(), COMPUTE_CASTABLE);
+    Index index = CACHE.get();
+    return index.lookup.computeIfAbsent(item.asItem(), index::contains);
   }
 }

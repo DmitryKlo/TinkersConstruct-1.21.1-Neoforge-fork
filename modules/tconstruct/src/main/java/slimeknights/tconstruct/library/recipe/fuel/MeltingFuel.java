@@ -12,6 +12,7 @@ import slimeknights.mantle.data.loadable.field.ContextKey;
 import slimeknights.mantle.data.loadable.primitive.IntLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.mantle.recipe.ICustomOutputRecipe;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.mantle.recipe.ingredient.FluidIngredient;
 import slimeknights.tconstruct.library.recipe.TinkerRecipeTypes;
 import slimeknights.tconstruct.smeltery.TinkerSmeltery;
@@ -50,8 +51,10 @@ public class MeltingFuel implements ICustomOutputRecipe<IFluidContainer> {
     this.duration = duration;
     this.temperature = temperature;
     this.rate = rate;
-    // register this recipe with the lookup
-    MeltingFuelLookup.addFuel(this);
+  }
+
+  public ResourceLocation getId() {
+    return RecipeHelper.getRecipeId(this, id);
   }
 
   /* Recipe methods */

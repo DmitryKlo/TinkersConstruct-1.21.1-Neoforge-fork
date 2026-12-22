@@ -92,9 +92,17 @@ public final class GuiUtil {
   public static void renderFluidTank(GuiGraphics graphics, AbstractContainerScreen<?> screen, FluidStack stack, int amount, int capacity, int x, int y, int width, int height, int depth) {
     if(!stack.isEmpty() && capacity > 0) {
       int maxY = y + height;
-      int fluidHeight = Math.min(height * amount / capacity, height);
+      int fluidHeight = fluidPixels(amount, capacity, height);
       renderTiledFluid(graphics, screen, stack, x, maxY - fluidHeight, width, fluidHeight, depth);
     }
+  }
+
+  /** Keep any non-empty amount visible without overflowing when a scripted tank is very large. */
+  public static int fluidPixels(int amount, int capacity, int length) {
+    if (length <= 0 || amount <= 0 || capacity <= 0) {
+      return 0;
+    }
+    return Math.clamp((long) length * amount / capacity, 1, length);
   }
 
   /**

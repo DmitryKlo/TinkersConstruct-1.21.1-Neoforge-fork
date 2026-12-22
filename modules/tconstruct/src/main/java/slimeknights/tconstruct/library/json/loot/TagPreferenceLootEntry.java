@@ -4,6 +4,7 @@ import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSerializationContext;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -24,7 +25,11 @@ import java.util.function.Consumer;
 /** @deprecated use {@link slimeknights.mantle.loot.entry.TagPreferenceLootEntry} */
 @Deprecated(forRemoval = true)
 public class TagPreferenceLootEntry extends LootPoolSingletonContainer {
-  public static final MapCodec<TagPreferenceLootEntry> CODEC = MapCodec.unit(() -> new TagPreferenceLootEntry(TagKey.create(Registries.ITEM, TConstruct.getResource("air")), 1, 0, List.of(), List.of()));
+  public static final MapCodec<TagPreferenceLootEntry> CODEC = RecordCodecBuilder.mapCodec(instance ->
+    singletonFields(instance)
+      .and(TagKey.codec(Registries.ITEM).fieldOf("tag").forGetter(entry -> entry.tag))
+      .apply(instance, (weight, quality, conditions, functions, tag) ->
+        new TagPreferenceLootEntry(tag, weight, quality, conditions, functions)));
   private final TagKey<Item> tag;
 
   protected TagPreferenceLootEntry(TagKey<Item> tag, int weight, int quality, List<LootItemCondition> conditions, List<LootItemFunction> functions) {

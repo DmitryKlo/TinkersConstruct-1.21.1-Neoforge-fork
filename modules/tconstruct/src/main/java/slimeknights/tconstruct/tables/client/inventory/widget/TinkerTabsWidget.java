@@ -55,11 +55,12 @@ public class TinkerTabsWidget implements Renderable, GuiEventListener, Narratabl
     this.tabs = new TabsWidget(parent, TAB_ELEMENT, TAB_ELEMENT, TAB_ELEMENT, ACTIVE_TAB_L_ELEMENT, ACTIVE_TAB_C_ELEMENT, ACTIVE_TAB_R_ELEMENT);
 
     int count = tabs.size();
-    this.imageWidth = count * ACTIVE_TAB_C_ELEMENT.w + (count - 1) * this.tabs.spacing;
+    this.imageWidth = count * ACTIVE_TAB_C_ELEMENT.w + Math.max(0, count - 1) * this.tabs.spacing;
     this.imageHeight = ACTIVE_TAB_C_ELEMENT.h;
 
     this.leftPos = parent.cornerX + 4;
-    this.topPos = parent.cornerY - this.imageHeight;
+    this.topPos = Math.max(0, parent.cornerY - this.imageHeight + this.tabs.yOffset);
+    this.tabs.yOffset = 0;
 
     this.tabs.setPosition(this.leftPos, this.topPos);
 
@@ -127,18 +128,17 @@ public class TinkerTabsWidget implements Renderable, GuiEventListener, Narratabl
 
   @Override
   public boolean mouseClicked(double mouseX, double mouseY, int mouseButton) {
-    if (isMouseOver(mouseX, mouseY)) {
-      this.tabs.handleMouseClicked((int) mouseX, (int) mouseY, mouseButton);
-      return true;
+    if (mouseButton != 0 || !isMouseOver(mouseX, mouseY)) {
+      return false;
     }
-
-    return false;
-  }
-
-  @Override
-  public boolean mouseReleased(double mouseX, double mouseY, int mouseButton) {
-    this.tabs.handleMouseReleased();
-
+    // Press and release may both arrive before the next frame.
+    int old = tabs.selected;
+    tabs.handleMouseClicked((int) mouseX, (int) mouseY, mouseButton);
+    if (old != tabs.selected) {
+      onNewTabSelection(tabData.get(tabs.selected));
+      // Only the opened menu can confirm the new selection.
+      tabs.selected = old;
+    }
     return true;
   }
 
@@ -157,15 +157,8 @@ public class TinkerTabsWidget implements Renderable, GuiEventListener, Narratabl
   @Override
   public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-    int sel = this.tabs.selected;
     this.tabs.update(mouseX, mouseY);
     this.tabs.draw(graphics);
-
-    // new selection
-    if (sel != this.tabs.selected) {
-      if (0 <= this.tabs.selected && this.tabs.selected < this.tabData.size())
-        onNewTabSelection(this.tabData.get(this.tabs.selected));
-    }
 
     renterTooltip(graphics, mouseX, mouseY);
   }

@@ -266,7 +266,7 @@ public class FaucetBlockEntity extends MantleBlockEntity {
     super.saveSynced(compound);
     compound.putByte(TAG_STATE, (byte)faucetState.ordinal());
     if (!renderFluid.isEmpty()) {
-      compound.put(TAG_RENDER_FLUID, renderFluid.save(level.registryAccess(), new CompoundTag()));
+      compound.put(TAG_RENDER_FLUID, renderFluid.save(serializationRegistries()));
     }
   }
 
@@ -276,7 +276,7 @@ public class FaucetBlockEntity extends MantleBlockEntity {
     compound.putBoolean(TAG_STOP, stopPouring);
     compound.putBoolean(TAG_LAST_REDSTONE, lastRedstoneState);
     if (!drained.isEmpty()) {
-      compound.put(TAG_DRAINED, drained.save(registries, new CompoundTag()));
+      compound.put(TAG_DRAINED, drained.save(registries));
     }
   }
 

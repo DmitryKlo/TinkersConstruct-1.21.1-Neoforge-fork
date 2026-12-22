@@ -87,7 +87,7 @@ import slimeknights.tconstruct.plugin.jei.casting.CastingTableCategory;
 import slimeknights.tconstruct.plugin.jei.entity.DefaultEntityMeltingRecipe;
 import slimeknights.tconstruct.plugin.jei.entity.EntityMeltingRecipeCategory;
 import slimeknights.tconstruct.plugin.jei.entity.SeveringCategory;
-import slimeknights.tconstruct.plugin.jei.material.MaterialsCraftingExtension;
+import slimeknights.tconstruct.plugin.jei.material.ShapelessMaterialsExtension;
 import slimeknights.tconstruct.plugin.jei.material.ShapedMaterialsExtension;
 import slimeknights.tconstruct.plugin.jei.melting.FoundryCategory;
 import slimeknights.tconstruct.plugin.jei.melting.MeltingCategory;
@@ -189,8 +189,10 @@ public class JEIPlugin implements IModPlugin {
 
   @Override
   public void registerVanillaCategoryExtensions(IVanillaCategoryExtensionRegistration registry) {
-    // TODO 1.21: JEI removed the old crafting category extension entry point used here.
-    // Re-enable material crafting displays once the new API equivalent is wired.
+    var crafting = registry.getCraftingCategory();
+    crafting.addExtension(ShapedMaterialRecipe.class, new ShapedMaterialExtension());
+    crafting.addExtension(ShapedMaterialsRecipe.class, new ShapedMaterialsExtension());
+    crafting.addExtension(ShapelessMaterialsRecipe.class, new ShapelessMaterialsExtension());
   }
 
   @Override
@@ -393,7 +395,10 @@ public class JEIPlugin implements IModPlugin {
 
   @Override
   public void registerGuiHandlers(IGuiHandlerRegistration registration) {
-    // TODO 1.21: update tank overlays to JEI's current screen handler bounds.
+    registration.addGuiContainerHandler(MelterScreen.class, new GuiContainerTankHandler<>());
+    registration.addGuiContainerHandler(AlloyerScreen.class, new GuiContainerTankHandler<>());
+    registration.addGuiContainerHandler(HeatingStructureScreen.class, new GuiContainerTankHandler<>());
+    registration.addGuiContainerHandler(ToolContainerScreen.class, new GuiContainerTankHandler<>());
   }
 
   @Override
@@ -402,7 +407,7 @@ public class JEIPlugin implements IModPlugin {
     IRecipeTransferHandlerHelper helper = registration.getTransferHelper();
     registration.addRecipeTransferHandler(new TinkerStationTransferInfo<>(TConstructJEIConstants.MODIFIERS, helper), TConstructJEIConstants.MODIFIERS);
     registration.addRecipeTransferHandler(new TinkerStationTransferInfo<>(TConstructJEIConstants.TOOL_BUILDING, helper), TConstructJEIConstants.TOOL_BUILDING);
-    // TODO 1.21: ToolInventoryTransferInfo no longer matches the JEI transfer registration overload.
+    registration.addRecipeTransferHandler(new ToolInventoryTransferInfo(helper), RecipeTypes.CRAFTING);
   }
 
   /**

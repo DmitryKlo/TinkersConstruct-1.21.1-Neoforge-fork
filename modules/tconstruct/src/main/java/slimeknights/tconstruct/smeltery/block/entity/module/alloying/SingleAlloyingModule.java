@@ -15,7 +15,6 @@ import java.util.Objects;
 public class SingleAlloyingModule implements IAlloyingModule {
   private final MantleBlockEntity parent;
   private final IMutableAlloyTank alloyTank;
-  private AlloyRecipe lastRecipe;
 
   /** Gets a nonnull world instance from the parent */
   private Level getLevel() {
@@ -26,9 +25,6 @@ public class SingleAlloyingModule implements IAlloyingModule {
   @Nullable
   private AlloyRecipe findRecipe() {
     Level world = getLevel();
-    if (lastRecipe != null && lastRecipe.canPerform(alloyTank)) {
-      return lastRecipe;
-    }
     // fetch the first recipe that matches the inputs and fits in the tank
     // means if for some reason two recipes both are vaiud, the tank contents can be used to choose
     var recipe = world.getRecipeManager()
@@ -36,13 +32,7 @@ public class SingleAlloyingModule implements IAlloyingModule {
                       .map(holder -> holder.value())
                       .filter(r -> alloyTank.canFit(r.getOutput(), 0) && r.canPerform(alloyTank))
                       .findAny();
-    // if found, cache and return
-    if (recipe.isPresent()) {
-      lastRecipe = recipe.get();
-      return lastRecipe;
-    } else {
-      return null;
-    }
+    return recipe.orElse(null);
   }
 
   @Override

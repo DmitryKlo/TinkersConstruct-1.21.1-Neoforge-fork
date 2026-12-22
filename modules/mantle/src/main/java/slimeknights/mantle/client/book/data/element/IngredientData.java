@@ -22,6 +22,7 @@ import slimeknights.mantle.registration.ForgeRegistries;
 import slimeknights.mantle.client.book.repository.BookRepository;
 import slimeknights.mantle.data.loadable.common.ItemStackLoadable;
 import slimeknights.mantle.recipe.ingredient.SizedIngredient;
+import slimeknights.mantle.recipe.ingredient.compat.StrictNBTIngredient;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -157,7 +158,7 @@ public class IngredientData implements IDataElement {
       if (object.has("type")) {
         String type = object.get("type").getAsString();
         if ("forge:nbt".equals(type) || "neoforge:nbt".equals(type)) {
-          return SizedIngredient.of(Ingredient.of(ItemStackLoadable.REQUIRED_ITEM_NBT.deserialize(object)));
+          return SizedIngredient.of(new StrictNBTIngredient(ItemStackLoadable.REQUIRED_ITEM_NBT.deserialize(object)).asIngredient());
         }
       }
       return SizedIngredient.deserialize(object);

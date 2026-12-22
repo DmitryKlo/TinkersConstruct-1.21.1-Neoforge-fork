@@ -1,6 +1,8 @@
 package slimeknights.tconstruct.library.modifiers.modules.behavior;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -77,6 +79,7 @@ public record InfinityModule(ItemStack ammo, String variantTag, int durabilityUs
         tag.putString(variantTag, variant);
       }
     }
+    StackDataHelper.setTag(ammo, tag);
     return ammo;
   }
 
@@ -88,6 +91,11 @@ public record InfinityModule(ItemStack ammo, String variantTag, int durabilityUs
       CompoundTag tag = StackDataHelper.getTag(ammo);
       if (tag != null && tag.getBoolean(INFINITY)) {
         arrow.pickup = Pickup.CREATIVE_ONLY;
+        // This flag belongs to the launch, not to the saved pickup item.
+        ItemStack pickup = arrow.getPickupItemStackOrigin();
+        if (pickup != ammo && !pickup.isEmpty()) {
+          CustomData.update(DataComponents.CUSTOM_DATA, pickup, data -> data.remove(INFINITY));
+        }
       }
     }
   }

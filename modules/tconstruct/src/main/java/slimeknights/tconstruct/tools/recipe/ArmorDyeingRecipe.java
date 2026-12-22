@@ -17,6 +17,7 @@ import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.library.json.IntRange;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierId;
+import slimeknights.tconstruct.library.modifiers.util.LazyModifier;
 import slimeknights.tconstruct.library.recipe.RecipeResult;
 import slimeknights.tconstruct.library.recipe.modifiers.ModifierRecipeLookup;
 import slimeknights.tconstruct.library.recipe.modifiers.adding.IDisplayModifierRecipe;
@@ -36,13 +37,17 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /** Recipe to dye travelers gear */
-public class ArmorDyeingRecipe implements ITinkerStationRecipe, IMultiRecipe<IDisplayModifierRecipe> {
+public class ArmorDyeingRecipe implements ITinkerStationRecipe, IMultiRecipe<IDisplayModifierRecipe>, ModifierRecipeLookup.Slotless {
   @Getter
   private final ResourceLocation id;
 
   public ArmorDyeingRecipe(ResourceLocation id) {
     this.id = id;
-    ModifierRecipeLookup.addRecipeModifier(null, TinkerModifiers.dyed);
+  }
+
+  @Override
+  public LazyModifier getSlotlessModifier() {
+    return TinkerModifiers.dyed;
   }
 
   @Override

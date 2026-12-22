@@ -20,7 +20,7 @@ import net.neoforged.neoforge.common.crafting.DifferenceIngredient;
 import net.neoforged.neoforge.common.crafting.IntersectionIngredient;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.conditions.ItemExistsCondition;
-import net.neoforged.neoforge.common.conditions.TrueCondition;
+import net.neoforged.neoforge.common.conditions.NotCondition;
 import org.jetbrains.annotations.ApiStatus.Internal;
 import slimeknights.mantle.recipe.condition.TagCombinationCondition;
 import slimeknights.mantle.recipe.condition.TagFilledCondition;
@@ -317,28 +317,26 @@ public class SmelteryRecipeBuilder {
               .setOre(oreRate, oreByproducts[0].getOreRate())
               .save(wrapped, location);
     } else {
-      // multiple options, save each variant with its own conditions
-      boolean alwaysPresent = false;
+      // First matching byproduct wins. Every branch must also require the original ore tag.
+      Consumer<FinishedRecipe> remaining = wrapped;
       for (IByproduct byproduct : oreByproducts) {
-        alwaysPresent = byproduct.isAlwaysPresent();
-        Consumer<FinishedRecipe> byproductConsumer = alwaysPresent
-          ? withCondition(TrueCondition.INSTANCE)
-          : withCondition(tagCondition("ingots/" + byproduct.getName()));
-        ResourceLocation byproductLocation = alwaysPresent
-          ? location
-          : location(meltingFolder, output + "_with_" + byproduct.getName());
+        boolean fallback = byproduct.isAlwaysPresent();
+        ResourceLocation id = fallback ? location : location(meltingFolder, output + "_with_" + byproduct.getName());
+        Consumer<FinishedRecipe> branch = remaining;
+        if (!fallback) {
+          ICondition available = tagCondition("ingots/" + byproduct.getName());
+          branch = ConsumerWrapperBuilder.wrap().addCondition(available).build(remaining);
+          remaining = ConsumerWrapperBuilder.wrap().addCondition(new NotCondition(available)).build(remaining);
+        }
         supplier.get()
                 .addByproduct(byproduct.getFluid(scale))
                 .setOre(oreRate, byproduct.getOreRate())
-                .save(byproductConsumer, byproductLocation);
-        if (alwaysPresent) {
-          break;
+                .save(branch, id);
+        if (fallback) {
+          return;
         }
       }
-      // not always present? add a recipe with no byproducts as a final fallback
-      if (!alwaysPresent) {
-        supplier.get().save(wrapped, location);
-      }
+      supplier.get().save(remaining, location);
     }
   }
 

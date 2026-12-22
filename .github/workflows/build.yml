@@ -21,19 +21,35 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Check required test count
+        run: |
+          expected=$(grep -c '^[[:space:]]*@GameTest(' src/main/java/com/rainy/tconstrict/TConstrictGameTests.java)
+          test "$expected" -ge 135
+          echo "REQUIRED_TESTS=$expected" >> "$GITHUB_ENV"
+
       - name: Generate and verify data
         run: |
           ./gradlew runData
           git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard -- src/generated/resources)"
 
       - name: Build and run GameTests
-        run: ./gradlew build runGameTestServer
+        run: |
+          ./gradlew build installModJars runGameTestServer
+          grep -F "All ${REQUIRED_TESTS} required tests passed" run/logs/latest.log
+
+      - name: Run GameTests with only the two packaged mods
+        run: |
+          ./gradlew -PpackagedTests runGameTestServer
+          grep -F "All ${REQUIRED_TESTS} required tests passed" build/packaged-game-test/logs/latest.log
+
+      - name: Check published binaries
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
 
       - name: Upload port jars
         uses: actions/upload-artifact@v4
         with:
           name: tconstruct-neoforge-1.21.1
-          path: |
-            modules/tconstruct/build/libs/tconstruct-*.jar
-            modules/mantle/build/libs/mantle-*.jar
+          path: build/install/mods/*.jar
           if-no-files-found: error

@@ -1,8 +1,6 @@
 package slimeknights.mantle.recipe.crafting;
 
-import com.google.gson.JsonElement;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
@@ -26,7 +24,6 @@ import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapedRecipePattern;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import slimeknights.mantle.util.CraftingHelper;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.recipe.MantleRecipes;
 import slimeknights.mantle.recipe.helper.LoggingRecipeSerializer;
@@ -43,6 +40,10 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
   /** Ingredient used to determine the texture on the output */
   @Getter
   private final Ingredient texture;
+  @Nullable
+  private final String textureKey;
+
+  private record TextureSource(Ingredient ingredient, @Nullable String key) {}
   @Getter
   private final ResourceLocation id;
   private final boolean matchAll;
@@ -52,6 +53,7 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
     super(group, category, new ShapedRecipePattern(width, height, ingredients, Optional.empty()), result, showNotification);
     this.id = id;
     this.texture = texture;
+    this.textureKey = null;
     this.matchAll = matchAll;
   }
 
@@ -62,9 +64,14 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
    * @param matchAll   If true, all inputs must match for the recipe to match
    */
   protected ShapedRetexturedRecipe(ResourceLocation id, ShapedRecipe orig, Ingredient texture, boolean matchAll) {
+    this(id, orig, new TextureSource(texture, null), matchAll);
+  }
+
+  private ShapedRetexturedRecipe(ResourceLocation id, ShapedRecipe orig, TextureSource source, boolean matchAll) {
     super(orig.getGroup(), orig.category(), orig.pattern, orig.getResultItem(null), orig.showNotification());
     this.id = id;
-    this.texture = texture;
+    this.texture = source.ingredient();
+    this.textureKey = source.key();
     this.matchAll = matchAll;
   }
 
@@ -134,14 +141,14 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
     }, String::valueOf);
 
     /** Resolves texture from a key symbol or a full ingredient definition in the same recipe object */
-    private static final MapCodec<Ingredient> TEXTURE_CODEC = new MapCodec<>() {
+    private static final MapCodec<TextureSource> TEXTURE_CODEC = new MapCodec<>() {
       @Override
       public <T> Stream<T> keys(DynamicOps<T> ops) {
         return Stream.of(ops.createString("texture"));
       }
 
       @Override
-      public <T> DataResult<Ingredient> decode(DynamicOps<T> ops, MapLike<T> input) {
+      public <T> DataResult<TextureSource> decode(DynamicOps<T> ops, MapLike<T> input) {
         T textureValue = input.get("texture");
         if (textureValue == null) {
           return DataResult.error(() -> "Missing texture");
@@ -163,28 +170,26 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
               if (ingredient == null || ingredient.isEmpty()) {
                 return DataResult.error(() -> "Texture ingredient references symbol '" + textureKey + "' but it's not defined in the key");
               }
-              return DataResult.success(ingredient);
+              return DataResult.success(new TextureSource(ingredient, textureKey));
             });
         }
-        JsonElement element = ops.convertTo(JsonOps.INSTANCE, textureValue);
-        try {
-          Ingredient parsed = CraftingHelper.getIngredient(element, false);
+        return Ingredient.CODEC_NONEMPTY.parse(ops, textureValue).map(ingredient -> {
           Mantle.logger.warn("Using deprecated ingredient format on 'texture' for `mantle:crafting_shaped_retextured`. Use key instead.");
-          return DataResult.success(parsed);
-        } catch (IllegalArgumentException e) {
-          return DataResult.error(e::getMessage);
-        }
+          return new TextureSource(ingredient, null);
+        });
       }
 
       @Override
-      public <T> RecordBuilder<T> encode(Ingredient texture, DynamicOps<T> ops, RecordBuilder<T> prefix) {
-        return prefix.add("texture", texture, Ingredient.CODEC);
+      public <T> RecordBuilder<T> encode(TextureSource source, DynamicOps<T> ops, RecordBuilder<T> prefix) {
+        return source.key() == null
+          ? prefix.add("texture", source.ingredient(), Ingredient.CODEC)
+          : prefix.add("texture", ops.createString(source.key()));
       }
     };
 
     public static final MapCodec<ShapedRetexturedRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
       ShapedRecipe.Serializer.CODEC.forGetter(recipe -> recipe),
-      TEXTURE_CODEC.forGetter(recipe -> recipe.texture),
+      TEXTURE_CODEC.forGetter(recipe -> new TextureSource(recipe.texture, recipe.textureKey)),
       Codec.BOOL.optionalFieldOf("match_all", Boolean.FALSE).forGetter(recipe -> recipe.matchAll)
     ).apply(instance, (shaped, texture, matchAll) -> new ShapedRetexturedRecipe(Mantle.getResource("codec"), shaped, texture, matchAll)));
 

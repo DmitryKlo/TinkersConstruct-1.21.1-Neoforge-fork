@@ -10,6 +10,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import slimeknights.tconstruct.library.utils.ResourceId;
 
+import javax.annotation.Nullable;
 import java.util.function.BiFunction;
 
 /**
@@ -30,6 +31,9 @@ public class ModDataNBT implements IModDataView {
   public ModDataNBT() {
     this(new CompoundTag());
   }
+
+  /** Called by all writes. A null key denotes a full replacement. */
+  protected void changed(@Nullable String key) {}
 
   @Override
   public <T> T get(ResourceLocation name, BiFunction<CompoundTag,String,T> function) {
@@ -59,6 +63,7 @@ public class ModDataNBT implements IModDataView {
    */
   public void put(ResourceLocation name, Tag nbt) {
     data.put(name.toString(), nbt);
+    changed(name.toString());
   }
 
   public void put(ResourceId name, Tag nbt) {
@@ -72,6 +77,7 @@ public class ModDataNBT implements IModDataView {
    */
   public void putInt(ResourceLocation name, int value) {
     data.putInt(name.toString(), value);
+    changed(name.toString());
   }
 
   public void putInt(ResourceId name, int value) {
@@ -85,6 +91,7 @@ public class ModDataNBT implements IModDataView {
    */
   public void putBoolean(ResourceLocation name, boolean value) {
     data.putBoolean(name.toString(), value);
+    changed(name.toString());
   }
 
   public void putBoolean(ResourceId name, boolean value) {
@@ -98,6 +105,7 @@ public class ModDataNBT implements IModDataView {
    */
   public void putFloat(ResourceLocation name, float value) {
     data.putFloat(name.toString(), value);
+    changed(name.toString());
   }
 
   public void putFloat(ResourceId name, float value) {
@@ -111,6 +119,7 @@ public class ModDataNBT implements IModDataView {
    */
   public void putString(ResourceLocation name, String value) {
     data.putString(name.toString(), value);
+    changed(name.toString());
   }
 
   public void putString(ResourceId name, String value) {
@@ -123,6 +132,7 @@ public class ModDataNBT implements IModDataView {
    */
   public void remove(ResourceLocation name) {
     data.remove(name.toString());
+    changed(name.toString());
   }
 
   public void remove(ResourceId name) {
@@ -144,6 +154,7 @@ public class ModDataNBT implements IModDataView {
   public void copyFrom(CompoundTag data) {
     this.data.getAllKeys().clear();
     this.data.merge(data);
+    changed(null);
   }
 
   /**

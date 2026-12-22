@@ -8,14 +8,12 @@ import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.ApiStatus.Internal;
 import slimeknights.mantle.recipe.helper.FluidOutput;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator.DuelSidedListener;
+import slimeknights.tconstruct.common.recipe.ActiveRecipeCache;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Lookup for melting recipe, used for a few modifiers.
@@ -35,43 +33,46 @@ public class MeltingRecipeLookup {
     }
   }
 
-  /** If true, cache is currently frozen and will now allow changing {@link #FLUIDS} */
-  private static boolean meltingFrozen = false;
-  /** List of fluid recipes stored from melting recipe constructors */
-  private static final List<MeltingFluid> FLUIDS = new ArrayList<>();
-  /** Cache of lookup by item, assumes no recipes vary by NBT. We mostly use this for blocks anyways */
-  private static final Map<Item,MeltingFluid> LOOKUP = new HashMap<>();
-  /** Cache invalidator */
-  private static final DuelSidedListener CACHE = RecipeCacheInvalidator.addDuelSidedListener(() -> {
-    FLUIDS.clear();
-    LOOKUP.clear();
-  });
+  private static boolean meltingFrozen;
 
-  /** Adds a fluid to the lookup */
-  public static void addMeltingFluid(Ingredient ingredient, FluidOutput result, int temperature) {
-    if (meltingFrozen) {
-      return;
-    }
-    CACHE.checkClear();
-    FLUIDS.add(new MeltingFluid(ingredient, result, temperature));
-  }
+  private static final class Index {
+    final List<MeltingFluid> fluids = new ArrayList<>();
+    final Map<Item,MeltingFluid> lookup = new ConcurrentHashMap<>();
 
-  /** Cache populator */
-  private static final Function<Item,MeltingFluid> LOOKUP_FUNCTION = item -> {
-    if (item != Items.AIR) {
-      ItemStack stack = new ItemStack(item);
-      for (MeltingFluid fluid : FLUIDS) {
-        if (fluid.ingredient.test(stack)) {
-          return fluid;
+    MeltingFluid find(Item item) {
+      if (item != Items.AIR) {
+        ItemStack stack = new ItemStack(item);
+        for (MeltingFluid fluid : fluids) {
+          if (fluid.ingredient.test(stack)) return fluid;
         }
       }
+      return MeltingFluid.EMPTY;
     }
-    return MeltingFluid.EMPTY;
-  };
+  }
+
+  private static final ActiveRecipeCache<Index> CACHE = new ActiveRecipeCache<>(recipes -> {
+    Index index = new Index();
+    for (var holder : recipes) {
+      if (holder.value() instanceof MeltingRecipe recipe && recipe.addLookup) {
+        index.fluids.add(new MeltingFluid(recipe.input, recipe.output, recipe.temperature));
+      }
+    }
+    return index;
+  });
+
+  /** Explicit additions apply only to the current recipe set. */
+  public static void addMeltingFluid(Ingredient ingredient, FluidOutput result, int temperature) {
+    if (!meltingFrozen) {
+      Index index = CACHE.get();
+      index.fluids.add(new MeltingFluid(ingredient, result, temperature));
+      index.lookup.clear();
+    }
+  }
 
   /** Logic to find a fluid for a given item */
   public static MeltingFluid findFluid(ItemLike item) {
-    return LOOKUP.computeIfAbsent(item.asItem(), LOOKUP_FUNCTION);
+    Index index = CACHE.get();
+    return index.lookup.computeIfAbsent(item.asItem(), index::find);
   }
 
   /** Finds the result fluid for the given input and temperature */

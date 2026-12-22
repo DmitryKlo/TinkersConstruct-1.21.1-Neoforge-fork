@@ -8,11 +8,12 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import slimeknights.mantle.network.packet.IThreadsafePacket;
-import slimeknights.mantle.recipe.helper.RecipeHelper;
-import slimeknights.mantle.util.BlockEntityHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.tables.block.entity.table.CraftingStationBlockEntity;
 
@@ -28,10 +29,17 @@ public class UpdateCraftingRecipePacket implements IThreadsafePacket {
 
   private final BlockPos pos;
   private final ResourceLocation recipe;
-  public UpdateCraftingRecipePacket(BlockPos pos, CraftingRecipe recipe) {
+  public UpdateCraftingRecipePacket(BlockPos pos, ResourceLocation recipe) {
     this.pos = pos;
-    // TODO 1.21: pass RecipeHolder ids through the crafting station cache.
-    this.recipe = TConstruct.getResource("unknown_crafting_recipe");
+    this.recipe = recipe;
+  }
+
+  /** Compatibility for callers still passing a registered recipe instead of its holder ID. */
+  @Deprecated
+  public UpdateCraftingRecipePacket(BlockPos pos, CraftingRecipe recipe) {
+    this(pos, ServerLifecycleHooks.getCurrentServer().getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)
+      .stream().filter(holder -> holder.value() == recipe).map(RecipeHolder::id).findFirst()
+      .orElseThrow(() -> new IllegalArgumentException("Unregistered crafting recipe")));
   }
 
   public UpdateCraftingRecipePacket(FriendlyByteBuf buffer) {
@@ -59,9 +67,8 @@ public class UpdateCraftingRecipePacket implements IThreadsafePacket {
   private static class HandleClient {
     private static void handle(UpdateCraftingRecipePacket packet) {
       Level world = Minecraft.getInstance().level;
-      if (world != null) {
-        BlockEntityHelper.get(CraftingStationBlockEntity.class, world, packet.pos).ifPresent(te ->
-          RecipeHelper.getRecipe(world.getRecipeManager(), packet.recipe, CraftingRecipe.class).ifPresent(te::updateRecipe));
+      if (world != null && world.isLoaded(packet.pos) && world.getBlockEntity(packet.pos) instanceof CraftingStationBlockEntity station) {
+        station.updateRecipe(packet.recipe);
       }
     }
   }

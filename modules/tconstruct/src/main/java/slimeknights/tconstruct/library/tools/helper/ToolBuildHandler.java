@@ -101,7 +101,7 @@ public final class ToolBuildHandler {
 		  // use all 5 render materials for display stacks, having too many materials is not a problem and its easier than making this reload sensitive
       stack = new MaterialIdNBT(RENDER_MATERIALS).updateStack(stack);
     }
-    StackDataHelper.getOrCreateTag(stack).putBoolean(TooltipUtil.KEY_DISPLAY, true);
+    StackDataHelper.updateTag(stack, data -> data.putBoolean(TooltipUtil.KEY_DISPLAY, true));
     return stack;
   }
 
@@ -191,7 +191,7 @@ public final class ToolBuildHandler {
   public static ItemStack getDisplayPart(IToolPart toolPart, int i) {
     // mark the part as display to suppress the invalid material tooltip
     ItemStack item = toolPart.withMaterialForDisplay(ToolBuildHandler.getRenderMaterial(i));
-    StackDataHelper.getOrCreateTag(item).putBoolean(TooltipUtil.KEY_DISPLAY, true);
+    StackDataHelper.updateTag(item, data -> data.putBoolean(TooltipUtil.KEY_DISPLAY, true));
     return item;
   }
 

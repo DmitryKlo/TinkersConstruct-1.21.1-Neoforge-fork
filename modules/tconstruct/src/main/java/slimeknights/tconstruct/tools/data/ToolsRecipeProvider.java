@@ -190,7 +190,7 @@ public class ToolsRecipeProvider extends BaseRecipeProvider implements IMaterial
       .define('l', Tags.Items.LEATHERS)
       .define('g', Tags.Items.GLASS_PANES_COLORLESS)
       .unlockedBy("has_item", has(Tags.Items.LEATHERS))
-      .save(asOutput(consumer), location(travelersFolder + "goggles"));
+      .save(asOutput(shapedMaterial), location(travelersFolder + "goggles"));
     ShapedRecipeBuilder.shaped(RecipeCategory.COMBAT, TinkerTools.travelersGear.get(ArmorItem.Type.CHESTPLATE))
       .pattern("l l")
       .pattern("lcl")
@@ -198,7 +198,7 @@ public class ToolsRecipeProvider extends BaseRecipeProvider implements IMaterial
       .define('c', travelersMaterial.apply(PlatingMaterialStats.CHESTPLATE.getId()))
       .define('l', Tags.Items.LEATHERS)
       .unlockedBy("has_item", has(Tags.Items.LEATHERS))
-      .save(asOutput(consumer), location(travelersFolder + "chestplate"));
+      .save(asOutput(shapedMaterial), location(travelersFolder + "chestplate"));
     ShapedRecipeBuilder.shaped(RecipeCategory.COMBAT, TinkerTools.travelersGear.get(ArmorItem.Type.LEGGINGS))
       .pattern("lll")
       .pattern("c c")
@@ -206,14 +206,14 @@ public class ToolsRecipeProvider extends BaseRecipeProvider implements IMaterial
       .define('c', travelersMaterial.apply(PlatingMaterialStats.LEGGINGS.getId()))
       .define('l', Tags.Items.LEATHERS)
       .unlockedBy("has_item", has(Tags.Items.LEATHERS))
-      .save(asOutput(consumer), location(travelersFolder + "pants"));
+      .save(asOutput(shapedMaterial), location(travelersFolder + "pants"));
     ShapedRecipeBuilder.shaped(RecipeCategory.COMBAT, TinkerTools.travelersGear.get(ArmorItem.Type.BOOTS))
       .pattern("c c")
       .pattern("l l")
       .define('c', travelersMaterial.apply(PlatingMaterialStats.BOOTS.getId()))
       .define('l', Tags.Items.LEATHERS)
       .unlockedBy("has_item", has(Tags.Items.LEATHERS))
-      .save(asOutput(consumer), location(travelersFolder + "boots"));
+      .save(asOutput(shapedMaterial), location(travelersFolder + "boots"));
     // shield needs no special variants, no compat shield cores exist
     ShapedRecipeBuilder.shaped(RecipeCategory.COMBAT, TinkerTools.travelersShield)
                        .pattern("cl")
@@ -221,7 +221,7 @@ public class ToolsRecipeProvider extends BaseRecipeProvider implements IMaterial
                        .define('l', Tags.Items.LEATHERS)
                        .define('c', MaterialValueIngredient.of(new MaterialStatTypePredicate(StatlessMaterialStats.SHIELD_CORE.getIdentifier()), 1).asIngredient())
                        .unlockedBy("has_item", has(Tags.Items.LEATHERS))
-                       .save(asOutput(consumer), location(travelersFolder + "shield"));
+                       .save(asOutput(shapedMaterial), location(travelersFolder + "shield"));
 
     // travelers part swapping
     PartSwapCastingRecipeBuilder.tableRecipe(Ingredient.of(TinkerTools.travelersGear.get(ArmorItem.Type.HELMET)), 3)
@@ -416,12 +416,12 @@ public class ToolsRecipeProvider extends BaseRecipeProvider implements IMaterial
       .pattern("###")
       .pattern("###")
       .unlockedBy("has_item", has(TinkerToolParts.fakeIngot))
-      .save(asOutput(consumer), location(partFolder + "fake_ingot_to_block"));
+      .save(asOutput(MaterialsConsumerBuilder.shaped("#").build(consumer)), location(partFolder + "fake_ingot_to_block"));
     // block to ingot
     ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, TinkerToolParts.fakeIngot, 9)
       .requires(MaterialIngredient.of(TinkerToolParts.fakeStorageBlock, new MaterialHasPartPredicate(TinkerToolParts.fakeIngot.get())))
       .unlockedBy("has_item", has(TinkerToolParts.fakeStorageBlock))
-      .save(asOutput(consumer), location(partFolder + "fake_block_to_ingots"));
+      .save(asOutput(MaterialsConsumerBuilder.shapeless(1).build(consumer)), location(partFolder + "fake_block_to_ingots"));
 
     // head
     partRecipes(consumer, TinkerToolParts.pickHead,     TinkerSmeltery.pickHeadCast,     2, partFolder, castFolder);

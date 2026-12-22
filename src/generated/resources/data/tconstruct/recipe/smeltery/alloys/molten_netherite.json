@@ -1,10 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "tconstruct:config",
-      "prop": "cheaper_netherite_alloy"
-    }
-  ],
   "type": "tconstruct:alloy",
   "inputs": [
     {
@@ -12,8 +6,18 @@
       "tag": "tconstruct:molten_debris"
     },
     {
-      "amount": 20,
-      "tag": "c:molten_gold"
+      "condition": {
+        "type": "tconstruct:config",
+        "prop": "cheaper_netherite_alloy"
+      },
+      "if_false": {
+        "amount": 40,
+        "tag": "c:molten_gold"
+      },
+      "if_true": {
+        "amount": 20,
+        "tag": "c:molten_gold"
+      }
     }
   ],
   "result": {

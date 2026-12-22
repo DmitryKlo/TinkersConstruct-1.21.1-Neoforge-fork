@@ -2,6 +2,7 @@ package slimeknights.tconstruct.tables.menu;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,7 +11,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,10 +28,13 @@ import slimeknights.mantle.inventory.EmptyItemHandler;
 import slimeknights.mantle.util.RegistryHelper;
 import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.common.config.Config;
+import slimeknights.tconstruct.library.tools.definition.ModifiableArmorMaterial;
 import slimeknights.tconstruct.shared.inventory.TriggeringMultiModuleContainerMenu;
 import slimeknights.tconstruct.tables.TinkerTables;
 import slimeknights.tconstruct.tables.block.ITabbedBlock;
+import slimeknights.tconstruct.tables.client.inventory.BaseTabbedScreen;
 import slimeknights.tconstruct.tables.menu.module.SideInventoryContainer;
+import slimeknights.tconstruct.tables.menu.slot.ArmorSlot;
 
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
@@ -99,6 +106,44 @@ public class TabbedContainerMenu<TILE extends BlockEntity> extends TriggeringMul
 
     // sort the found blocks by priority
     this.stationBlocks.sort(COMPARATOR);
+  }
+
+  /** Only player equipment belongs here. BODY would alias the boots slot in the player inventory. */
+  protected void addEquipmentSlots(Inventory inventory, int top) {
+    var armor = ModifiableArmorMaterial.ARMOR_SLOTS;
+    for (int row = 0; row < armor.length; row++) {
+      addSlot(new ArmorSlot(inventory, armor[armor.length - 1 - row], 152, top + 18 * row));
+    }
+    addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, 132, top + 54)
+      .setBackground(InventoryMenu.BLOCK_ATLAS, InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD));
+  }
+
+  /** Do not consume inputs until the whole result fits, including the attached chest. */
+  protected ItemStack quickCraft(Player player, ItemStack result, Runnable craft) {
+    int remaining = result.getCount();
+    int start = subContainerSlotStart >= 0 ? subContainerSlotStart : playerInventoryStart;
+    for (int i = start; i < slots.size() && remaining > 0; i++) {
+      Slot slot = slots.get(i);
+      ItemStack existing = slot.getItem();
+      if (slot.mayPlace(result) && canTakeItemForPickAll(result, slot)
+          && (existing.isEmpty() || result.isStackable() && ItemStack.isSameItemSameComponents(result, existing))) {
+        remaining -= Math.max(0, Math.min(result.getMaxStackSize(), slot.getMaxStackSize(result)) - existing.getCount());
+      }
+    }
+    if (remaining > 0 || result.isEmpty()) {
+      return ItemStack.EMPTY;
+    }
+    ItemStack original = result.copy();
+    craft.run();
+    refillAnyContainer(result, subContainers);
+    moveToPlayerInventory(result);
+    moveToAnyContainer(result, subContainers);
+    // A crafting event may change the result, or a returned bucket may have filled a slot.
+    if (!result.isEmpty()) {
+      player.drop(result, false);
+      return ItemStack.EMPTY;
+    }
+    return original;
   }
 
   /** Adds a side inventory to this container */
@@ -260,12 +305,24 @@ public class TabbedContainerMenu<TILE extends BlockEntity> extends TriggeringMul
   /** Methods that only work on the client side */
   private static class ClientOnly {
     /** Updates the client's screen */
-    private static void clientScreenUpdate() {}
+    private static void clientScreenUpdate() {
+      if (Minecraft.getInstance().screen instanceof BaseTabbedScreen<?,?> screen) {
+        screen.updateDisplay();
+      }
+    }
 
     /** Sends the error message from the container to the client's screen */
-    private static void clientError(MutableComponent errorMessage) {}
+    private static void clientError(MutableComponent errorMessage) {
+      if (Minecraft.getInstance().screen instanceof BaseTabbedScreen<?,?> screen) {
+        screen.error(errorMessage);
+      }
+    }
 
     /** Sends the warning message from the container to the client's screen */
-    private static void clientWarning(MutableComponent warningMessage) {}
+    private static void clientWarning(MutableComponent warningMessage) {
+      if (Minecraft.getInstance().screen instanceof BaseTabbedScreen<?,?> screen) {
+        screen.warning(warningMessage);
+      }
+    }
   }
 }

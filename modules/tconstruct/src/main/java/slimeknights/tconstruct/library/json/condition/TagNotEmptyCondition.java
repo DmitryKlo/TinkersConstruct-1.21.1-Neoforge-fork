@@ -25,6 +25,7 @@ import slimeknights.tconstruct.shared.TinkerCommons;
 @RequiredArgsConstructor
 public class TagNotEmptyCondition<T> implements LootItemCondition, ICondition {
   private static final ResourceLocation NAME = TConstruct.getResource("tag_not_empty");
+  public static final MapCodec<TagNotEmptyCondition<?>> CODEC = new ConditionSerializer().asCodec();
   private final TagKey<T> tag;
 
   @SuppressWarnings("removal")
@@ -39,7 +40,7 @@ public class TagNotEmptyCondition<T> implements LootItemCondition, ICondition {
 
   @Override
   public MapCodec<? extends ICondition> codec() {
-    return MapCodec.unit(this);
+    return CODEC;
   }
 
   @Override

@@ -1,7 +1,18 @@
 {
   "neoforge:conditions": [
     {
-      "type": "neoforge:true"
+      "type": "neoforge:not",
+      "value": {
+        "type": "mantle:tag_filled",
+        "tag": "c:ingots/nickel"
+      }
+    },
+    {
+      "type": "mantle:tag_combination_filled",
+      "match": [
+        "c:ores/tin",
+        "c:ore_rates/sparse"
+      ]
     }
   ],
   "type": "tconstruct:ore_melting",

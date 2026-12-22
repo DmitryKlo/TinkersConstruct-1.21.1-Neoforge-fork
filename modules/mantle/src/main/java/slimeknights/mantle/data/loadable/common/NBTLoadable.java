@@ -2,6 +2,7 @@ package slimeknights.mantle.data.loadable.common;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.JsonOps;
@@ -12,7 +13,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import slimeknights.mantle.data.loadable.Loadable;
 import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
-import slimeknights.mantle.util.JsonHelper;
+import net.minecraft.util.GsonHelper;
 import slimeknights.mantle.util.typed.TypedMap;
 
 import javax.annotation.Nullable;
@@ -34,7 +35,7 @@ public enum NBTLoadable implements RecordLoadable<CompoundTag> {
   public CompoundTag convert(JsonElement element, String key, TypedMap context) {
     if (this == ALLOW_STRING && !element.isJsonObject()) {
       try {
-        return TagParser.parseTag(JsonHelper.DEFAULT_GSON.toJson(element));
+        return TagParser.parseTag(GsonHelper.convertToString(element, key));
       } catch (CommandSyntaxException e) {
         throw new JsonSyntaxException("Invalid NBT Entry: ", e);
       }
@@ -49,7 +50,16 @@ public enum NBTLoadable implements RecordLoadable<CompoundTag> {
 
   @Override
   public void serialize(CompoundTag object, JsonObject json) {
-    json.entrySet().addAll(serialize(object).entrySet());
+    serialize(object).entrySet().forEach(entry -> json.add(entry.getKey(), entry.getValue()));
+  }
+
+  /** JSON narrows numbers and may turn lists into arrays. Use SNBT only when it is needed. */
+  public JsonElement serializeField(CompoundTag tag) {
+    JsonObject json = serialize(tag);
+    if (this == ALLOW_STRING && !tag.equals(deserialize(json))) {
+      return new JsonPrimitive(tag.toString());
+    }
+    return json;
   }
 
   @Override
@@ -73,7 +83,7 @@ public enum NBTLoadable implements RecordLoadable<CompoundTag> {
 
 
   /** Special implementation of nullable field to compact the buffer since it natively handles nullable NBT */
-  private record NullableNBTField<P>(Loadable<CompoundTag> loadable, String key, Function<P,CompoundTag> getter) implements LoadableField<CompoundTag,P> {
+  private record NullableNBTField<P>(NBTLoadable loadable, String key, Function<P,CompoundTag> getter) implements LoadableField<CompoundTag,P> {
     @Nullable
     @Override
     public CompoundTag get(JsonObject json, String key, TypedMap context) {
@@ -84,7 +94,7 @@ public enum NBTLoadable implements RecordLoadable<CompoundTag> {
     public void serialize(P parent, JsonObject json) {
       CompoundTag nbt = getter.apply(parent);
       if (nbt != null) {
-        json.add(key, loadable.serialize(nbt));
+        json.add(key, loadable.serializeField(nbt));
       }
     }
 

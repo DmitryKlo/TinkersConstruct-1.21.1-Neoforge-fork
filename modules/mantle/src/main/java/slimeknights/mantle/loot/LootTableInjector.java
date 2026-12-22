@@ -2,33 +2,31 @@ package slimeknights.mantle.loot;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.ReloadableServerRegistries;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.neoforged.neoforge.common.NeoForge;
-import slimeknights.mantle.util.CraftingHelper;
 import net.neoforged.neoforge.common.conditions.ICondition.IContext;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
-import net.neoforged.neoforge.event.LootTableLoadEvent;
-import net.neoforged.bus.api.EventPriority;
 import slimeknights.mantle.Mantle;
-import slimeknights.mantle.data.listener.IEarlyReloadListener;
 import slimeknights.mantle.loot.LootTableInjection.LootPoolInjection;
+import slimeknights.mantle.util.CraftingHelper;
 import slimeknights.mantle.util.JsonHelper;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /** Class handling injecting additional entries into loot tables */
-public enum LootTableInjector implements IEarlyReloadListener {
+public enum LootTableInjector {
   INSTANCE;
 
   /** Datapack folder for the injector */
@@ -36,20 +34,16 @@ public enum LootTableInjector implements IEarlyReloadListener {
 
   /** Initializes the loot table injector */
   public static void init() {
-    NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, AddReloadListenerEvent.class, event -> {
-      event.addListener(INSTANCE);
-      INSTANCE.context = event.getConditionContext();
+    NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent event) -> {
+      // In 1.21 loot tables are parsed before the reload listeners are registered.
+      // Capture only this reload's lookup, and apply once after the tags are available.
+      var registries = event.getServerResources().fullRegistries();
+      IContext context = event.getConditionContext();
+      event.addListener((ResourceManagerReloadListener) manager -> INSTANCE.apply(manager, context, registries));
     });
-    NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LootTableLoadEvent.class, INSTANCE::lootTableLoad);
   }
 
-  /** Condition context for preventing load */
-  private IContext context = IContext.EMPTY;
-  /** Map of injections to use on loot table load */
-  private Map<ResourceLocation,LootTableInjection> injections = Collections.emptyMap();
-
-  @Override
-  public void onResourceManagerReload(ResourceManager manager) {
+  private void apply(ResourceManager manager, IContext context, ReloadableServerRegistries.Holder registries) {
     long time = System.nanoTime();
     Map<ResourceLocation,LootTableInjection.Builder> builders = new HashMap<>();
     int loaded = 0;
@@ -75,22 +69,23 @@ public enum LootTableInjector implements IEarlyReloadListener {
         Mantle.logger.error("Couldn't parse loot injection from {}", entry.getKey(), ex);
       }
     }
-    // build final map
-    injections = builders.entrySet().stream().map(entry -> entry.getValue().build(entry.getKey()))
-                         .collect(Collectors.toUnmodifiableMap(LootTableInjection::name, Function.identity()));
-    // log timer
-    Mantle.logger.info("Loaded {} loot table injectors injecting into {} tables in {} ms", loaded, injections.size(), (System.nanoTime() - time) / 1000000f);
-  }
-
-  /** Called on loot table load to handle the actual injection */
-  private void lootTableLoad(LootTableLoadEvent event) {
-    LootTableInjection injection = injections.get(event.getName());
-    if (injection != null) {
-      Mantle.logger.debug("Injecting into {} pools in the table {}", injection.pools().size(), injection.name());
-      LootTable table = event.getTable();
-      for (LootPoolInjection pool : injection.pools()) {
-        pool.inject(table);
+    int modified = 0;
+    for (var entry : builders.entrySet()) {
+      ResourceLocation id = entry.getKey();
+      LootTable table = registries.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
+      if (table == LootTable.EMPTY) {
+        Mantle.logger.debug("Skipping injection into missing loot table {}", id);
+        continue;
+      }
+      boolean applied = false;
+      for (LootPoolInjection pool : entry.getValue().build(id).pools()) {
+        applied |= pool.tryInject(table);
+      }
+      if (applied) {
+        modified++;
       }
     }
+    Mantle.logger.info("Loaded {} loot table injectors, modified {} of {} tables in {} ms",
+      loaded, modified, builders.size(), (System.nanoTime() - time) / 1000000f);
   }
 }

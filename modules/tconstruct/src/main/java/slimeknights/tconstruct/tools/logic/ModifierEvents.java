@@ -51,7 +51,7 @@ import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
-import net.neoforged.neoforge.event.level.BlockEvent.BreakEvent;
+import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import slimeknights.mantle.MantleEvents;
@@ -72,7 +72,6 @@ import slimeknights.tconstruct.library.modifiers.hook.build.ConditionalStatModif
 import slimeknights.tconstruct.library.modifiers.hook.interaction.GeneralInteractionModifierHook;
 import slimeknights.tconstruct.library.modifiers.modules.armor.EffectImmunityModule;
 import slimeknights.tconstruct.library.modifiers.modules.technical.ArmorLevelModule;
-import slimeknights.tconstruct.library.modifiers.modules.technical.ArmorStatModule;
 import slimeknights.tconstruct.library.tools.capability.EntityModifierCapability;
 import slimeknights.tconstruct.library.tools.capability.PersistentDataCapability;
 import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability;
@@ -119,7 +118,7 @@ public class ModifierEvents {
     LivingEntity entity = event.getEntity();
     TinkerDataCapability.Holder dataCap = entity.getCapability(TinkerDataCapability.CAPABILITY);
     double knockback = entity.getAttributeValue(holder(TinkerAttributes.KNOCKBACK_MULTIPLIER))
-                     + (dataCap != null ? dataCap.get(TinkerDataKeys.KNOCKBACK) : 0f);
+                     + (dataCap != null ? dataCap.get(TinkerDataKeys.KNOCKBACK, 0f) : 0f);
     if (knockback != 1) {
       event.setStrength((float) (event.getStrength() * knockback));
     }
@@ -136,7 +135,7 @@ public class ModifierEvents {
   @SubscribeEvent
   static void onLivingFall(LivingFallEvent event) {
     LivingEntity entity = event.getEntity();
-    double boost = entity.getAttributeValue(holder(TinkerAttributes.SAFE_FALL_DISTANCE)) + ArmorStatModule.getStat(entity, TinkerDataKeys.JUMP_BOOST);
+    double boost = entity.getAttributeValue(holder(TinkerAttributes.SAFE_FALL_DISTANCE)) + TinkerDataCapability.getStat(entity, TinkerDataKeys.JUMP_BOOST);
     if (boost != 0) {
       event.setDistance((float) Math.max(event.getDistance() - boost, 0));
     }
@@ -147,7 +146,7 @@ public class ModifierEvents {
   @SubscribeEvent
   public static void onLivingJump(LivingJumpEvent event) {
     LivingEntity entity = event.getEntity();
-    double boost = entity.getAttributeValue(holder(TinkerAttributes.JUMP_BOOST)) + ArmorStatModule.getStat(entity, TinkerDataKeys.JUMP_BOOST);
+    double boost = entity.getAttributeValue(holder(TinkerAttributes.JUMP_BOOST)) + TinkerDataCapability.getStat(entity, TinkerDataKeys.JUMP_BOOST);
     if (boost > 0) {
       entity.setDeltaMovement(entity.getDeltaMovement().add(0, boost * 0.1, 0));
     }
@@ -162,7 +161,7 @@ public class ModifierEvents {
       if (multiset != null) {
         // only grant immunity if the amount is high enough
         MobEffectInstance effectInstance = event.getEffectInstance();
-        if (multiset.count(effectInstance.getEffect()) > effectInstance.getAmplifier()) {
+        if (multiset.count(effectInstance.getEffect().value()) > effectInstance.getAmplifier()) {
           event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
       }
@@ -194,7 +193,8 @@ public class ModifierEvents {
       for (int i = 0; i < hotbarSize; i++) {
         ItemStack stack = inventory.getItem(i);
         if (!stack.isEmpty() && (soulBelt || ModifierUtil.checkVolatileFlag(stack, SOULBOUND))) {
-          StackDataHelper.getOrCreateTag(stack).putInt(MantleEvents.SOULBOUND_SLOT, i);
+          int slot = i;
+          StackDataHelper.updateTag(stack, data -> data.putInt(MantleEvents.SOULBOUND_SLOT, slot));
         }
       }
       // rest of the inventory, only check soulbound (no modifier that moves non-soulbound currently)
@@ -203,7 +203,8 @@ public class ModifierEvents {
       for (int i = hotbarSize; i < totalSize; i++) {
         ItemStack stack = inventory.getItem(i);
         if (!stack.isEmpty() && ModifierUtil.checkVolatileFlag(stack, SOULBOUND)) {
-          StackDataHelper.getOrCreateTag(stack).putInt(MantleEvents.SOULBOUND_SLOT, i);
+          int slot = i;
+          StackDataHelper.updateTag(stack, data -> data.putInt(MantleEvents.SOULBOUND_SLOT, slot));
         }
       }
     }
@@ -214,14 +215,13 @@ public class ModifierEvents {
 
   @SuppressWarnings("removal")
   @SubscribeEvent
-  static void beforeBlockBreak(BreakEvent event) {
-    Player player = event.getPlayer();
-    // directly use modifier for held to ensure the correct hand applies
-    // TODO: can we make that datapack configurable?
-    double bonus = player.getAttributeValue(holder(TinkerAttributes.EXPERIENCE_MULTIPLIER))
-                 + ModifierUtil.getModifierLevel(player.getMainHandItem(), ModifierIds.experienced) * 0.5f
-                 + ArmorStatModule.getStat(player, TinkerDataKeys.EXPERIENCE);
-    // TODO 1.21: BreakEvent no longer exposes mutable XP here; restore via the new drop/XP hook.
+  static void onBlockDrops(BlockDropsEvent event) {
+    if (event.getDroppedExperience() > 0 && event.getBreaker() instanceof Player player) {
+      double multiplier = player.getAttributeValue(holder(TinkerAttributes.EXPERIENCE_MULTIPLIER))
+                        + ModifierUtil.getModifierLevel(event.getTool(), ModifierIds.experienced) * 0.5
+                        + TinkerDataCapability.getStat(player, TinkerDataKeys.EXPERIENCE);
+      event.setDroppedExperience(Math.max(0, (int) (event.getDroppedExperience() * multiplier)));
+    }
   }
 
   @SuppressWarnings("removal")
@@ -230,12 +230,12 @@ public class ModifierEvents {
     // boost entity experience if they are under the effects of experienced
     LivingEntity entity = event.getEntity();
     MobEffectInstance instance = entity.getEffect(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(TinkerEffects.experienced.get()));
-    double multiplier = 1 + (instance != null ? instance.getAmplifier() : 0);
-
-    // always add armor boost, unfortunately no good way to stop shield stuff here
+    // The player attribute already includes the base 1x, just as it does for block drops.
     Player player = event.getAttackingPlayer();
-    if (player != null) {
-      multiplier += player.getAttributeValue(holder(TinkerAttributes.EXPERIENCE_MULTIPLIER)) + ArmorStatModule.getStat(player, TinkerDataKeys.EXPERIENCE);
+    double multiplier = player == null ? 1 : player.getAttributeValue(holder(TinkerAttributes.EXPERIENCE_MULTIPLIER))
+      + TinkerDataCapability.getStat(player, TinkerDataKeys.EXPERIENCE);
+    if (instance != null) {
+      multiplier += instance.getAmplifier();
     }
     // if the target was killed by an experienced arrow, use that level
     TinkerDataCapability.Holder data = TinkerDataCapability.getData(entity);
@@ -249,7 +249,7 @@ public class ModifierEvents {
         multiplier += tool.getVolatileData().getFloat(EXPERIENCE);
       }
     }
-    event.setDroppedExperience((int) (event.getDroppedExperience() * multiplier));
+    event.setDroppedExperience(Math.max(0, (int) (event.getDroppedExperience() * multiplier)));
   }
 
   /** Boosts critical hit damage */
@@ -262,7 +262,7 @@ public class ModifierEvents {
     // critical boost is defined where the base value is 150%, setting smaller amounts can reduce the critical damage
     // this event however is defined in terms of adding or subtracting critical, so just treat it as additive
     Attribute attribute = TinkerAttributes.CRITICAL_DAMAGE.get();
-    double criticalBoost = living.getAttributeValue(holder(TinkerAttributes.CRITICAL_DAMAGE)) - attribute.getDefaultValue() + ArmorStatModule.getStat(living, TinkerDataKeys.CRITICAL_DAMAGE);
+    double criticalBoost = living.getAttributeValue(holder(TinkerAttributes.CRITICAL_DAMAGE)) - attribute.getDefaultValue() + TinkerDataCapability.getStat(living, TinkerDataKeys.CRITICAL_DAMAGE);
     if (criticalBoost > 0) {
       // make it critical if we meet our simpler conditions, note this does not boost attack damage
       boolean isCritical = event.isCriticalHit();
@@ -283,14 +283,14 @@ public class ModifierEvents {
   @SubscribeEvent
   static void onPotionStart(MobEffectEvent.Added event) {
     MobEffectInstance newEffect = event.getEffectInstance();
-    if (!newEffect.isInfiniteDuration()) {
+    if (!newEffect.isInfiniteDuration() && !newEffect.getCures().isEmpty() && !event.getEntity().level().isClientSide) {
       // use two different stats based on whether the effect is beneficial
       boolean beneficial = newEffect.getEffect().value().isBeneficial();
       LivingEntity entity = event.getEntity();
       double multiplier = entity.getAttributeValue(holder(beneficial ? TinkerAttributes.GOOD_EFFECT_DURATION : TinkerAttributes.BAD_EFFECT_DURATION))
-                        + ArmorStatModule.getStat(entity, beneficial ? TinkerDataKeys.GOOD_EFFECT_DURATION : TinkerDataKeys.BAD_EFFECT_DURATION);
+                        + TinkerDataCapability.getStat(entity, beneficial ? TinkerDataKeys.GOOD_EFFECT_DURATION : TinkerDataKeys.BAD_EFFECT_DURATION);
       if (multiplier != 1) {
-        // TODO 1.21: MobEffectInstance duration is private; restore duration scaling through an event replacement/mixin.
+        newEffect.duration = Math.max(1, (int) (newEffect.getDuration() * multiplier));
       }
     }
   }

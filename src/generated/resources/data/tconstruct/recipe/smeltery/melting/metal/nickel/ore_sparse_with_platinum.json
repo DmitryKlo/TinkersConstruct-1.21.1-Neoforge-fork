@@ -3,6 +3,13 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/platinum"
+    },
+    {
+      "type": "mantle:tag_combination_filled",
+      "match": [
+        "c:ores/nickel",
+        "c:ore_rates/sparse"
+      ]
     }
   ],
   "type": "tconstruct:ore_melting",

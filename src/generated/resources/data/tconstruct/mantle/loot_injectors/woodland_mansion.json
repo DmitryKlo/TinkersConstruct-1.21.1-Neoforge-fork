@@ -7,14 +7,25 @@
           "type": "minecraft:item",
           "functions": [
             {
-              "function": "tconstruct:add_tool_data"
+              "function": "tconstruct:add_tool_data",
+              "materials": [
+                {
+                  "type": "tconstruct:ancient"
+                },
+                {
+                  "type": "tconstruct:ancient"
+                },
+                {
+                  "type": "tconstruct:ancient"
+                }
+              ]
             }
           ],
           "name": "tconstruct:war_pick",
           "weight": 10
         }
       ],
-      "name": "main"
+      "name": "pool0"
     }
   ]
 }

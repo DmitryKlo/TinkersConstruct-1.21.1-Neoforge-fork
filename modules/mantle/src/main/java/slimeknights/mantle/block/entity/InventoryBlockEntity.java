@@ -224,7 +224,7 @@ public abstract class InventoryBlockEntity extends NameableBlockEntity implement
     for (int i = 0; i < inventory.getContainerSize(); i++) {
       if (!inventory.getItem(i).isEmpty()) {
         CompoundTag itemTag = new CompoundTag();
-        itemTag.putByte(TAG_SLOT, (byte) i);
+        itemTag.putInt(TAG_SLOT, i);
         Tag saved = inventory.getItem(i).save(registries, itemTag);
         if (saved instanceof CompoundTag savedItem) {
           nbttaglist.add(savedItem);
@@ -239,14 +239,18 @@ public abstract class InventoryBlockEntity extends NameableBlockEntity implement
    * Reads an inventory from the tag. Overwrites current content
    */
   public void readInventoryFromNBT(CompoundTag tag, HolderLookup.Provider registries) {
+    if (!tag.contains(TAG_ITEMS, Tag.TAG_LIST)) return;
+    // This is a complete snapshot, not a delta. Previously occupied slots may now be absent.
+    for (int slot = 0; slot < inventory.size(); slot++) inventory.set(slot, ItemStack.EMPTY);
     ListTag list = tag.getList(TAG_ITEMS, Tag.TAG_COMPOUND);
 
     int limit = this.getMaxStackSize();
     ItemStack stack;
     for (int i = 0; i < list.size(); ++i) {
       CompoundTag itemTag = list.getCompound(i);
-      int slot = itemTag.getByte(TAG_SLOT) & 255;
-      if (slot < this.inventory.size()) {
+      if (!itemTag.contains(TAG_SLOT, Tag.TAG_ANY_NUMERIC)) continue;
+      int slot = itemTag.contains(TAG_SLOT, Tag.TAG_BYTE) ? Byte.toUnsignedInt(itemTag.getByte(TAG_SLOT)) : itemTag.getInt(TAG_SLOT);
+      if (slot >= 0 && slot < this.inventory.size()) {
         stack = readStack(registries, itemTag);
         if (!stack.isEmpty() && stack.getCount() > limit) {
           stack.setCount(limit);

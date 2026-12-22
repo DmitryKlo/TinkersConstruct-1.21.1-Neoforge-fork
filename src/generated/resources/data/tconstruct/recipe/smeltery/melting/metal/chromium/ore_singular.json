@@ -1,7 +1,16 @@
 {
   "neoforge:conditions": [
     {
-      "type": "neoforge:true"
+      "type": "neoforge:not",
+      "value": {
+        "type": "mantle:tag_filled",
+        "tag": "c:ingots/aluminum"
+      }
+    },
+    {
+      "type": "mantle:tag_combination_filled",
+      "ignore": "tconstruct:non_singular_ore_rates",
+      "match": "c:ores/chromium"
     }
   ],
   "type": "tconstruct:ore_melting",

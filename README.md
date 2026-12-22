@@ -38,16 +38,119 @@ Installation
 
 Use Java 21 and NeoForge for Minecraft 1.21.1.
 
-Ready-to-install port jars are kept in this repository:
+Download both files from the same [GitHub release](https://github.com/DmitryKlo/TinkersConstruct-1.21.1-Neoforge-fork/releases)
+or use the matching pair in this repository:
 
-- [tconstruct-1.21.1-3.11.2-port.0.jar](dist/mods/tconstruct-1.21.1-3.11.2-port.0.jar)
-- [mantle-1.21.1-1.12.0-port.0.jar](dist/mods/mantle-1.21.1-1.12.0-port.0.jar)
+- [tconstruct-1.21.1-3.11.2-port.1.jar](dist/mods/tconstruct-1.21.1-3.11.2-port.1.jar?raw=true)
+- [mantle-1.21.1-1.12.0-port.1.jar](dist/mods/mantle-1.21.1-1.12.0-port.1.jar?raw=true)
 
-Install both jars from `dist/mods` into a Minecraft 1.21.1 NeoForge `mods` directory.
+Replace **both** older jars, on the server and on each client. Use NeoForge 21.1.218
+or newer for Minecraft 1.21.1. [SHA-256 checksums](dist/SHA256SUMS) are provided for the pair.
+**Back up existing worlds before upgrading.** Test a copy first, especially if a
+smeltery or foundry has more than 255 slots. In `port.0` slot numbers wrapped at
+256. When the original position is ambiguous, `port.1` restores stacks in order
+to the earliest matching slots and logs a warning. Records it cannot load safely
+are preserved in the inventory's `unresolved` tag, not displayed in normal slots.
+Check the logs and contents before continuing. The update cannot recreate items
+or enchantments already lost in a previous save. Do not downgrade a migrated world.
+
+The bundled `port.1` beta was compiled offline from source with JDK 21, using
+local annotation expansion in place of the Lombok processor. It was tested on
+NeoForge 21.1.218 with GameTestServer and an integrated client. It is not a
+Gradle release build. The checksums refer to these exact binaries.
 
 [Just Enough Items](https://modrinth.com/mod/jei) and [Jade](https://modrinth.com/mod/jade)
 are optional integrations. Download them from their official project pages; their binaries are not
 redistributed by this repository.
+
+KubeJS integration
+------------------
+
+[KubeJS](https://modrinth.com/mod/kubejs) `2101.7.2` or newer and Rhino are optional. When both are
+installed, TConstrict loads a KubeJS plugin with custom block builders for complete heating
+multiblocks and their components. Install both dependencies on the server and on each client.
+
+Create the blocks in `kubejs/startup_scripts`. The controller front must face away from the hollow
+interior:
+
+```javascript
+StartupEvents.registry('block', event => {
+  event.create('kubejs:bronze_casing', 'tconstrict:furnace_component')
+    .displayName('Bronze Furnace Casing')
+    .texture('minecraft:block/copper_block')
+
+  event.create('kubejs:bronze_fuel_tank', 'tconstrict:furnace_component')
+    .displayName('Bronze Fuel Tank')
+    .texture('minecraft:block/cut_copper')
+    .tankCapacity(8000)
+
+  event.create('kubejs:bronze_burner', 'tconstrict:furnace_component')
+    .displayName('Bronze Burner')
+    .texture('minecraft:block/magma')
+
+  event.create('kubejs:bronze_injector', 'tconstrict:furnace_component')
+    .displayName('Bronze Injector')
+    .texture('minecraft:block/iron_block')
+
+  event.create('kubejs:bronze_controller', 'tconstrict:furnace_controller')
+    .displayName('Bronze Furnace')
+    .texture('minecraft:block/blast_furnace_front')
+    .mode('smeltery')
+    .geometry(true, false, false)
+    .floor('kubejs:bronze_casing')
+    .wall([
+      'kubejs:bronze_casing',
+      'kubejs:bronze_fuel_tank',
+      'kubejs:bronze_burner',
+      'kubejs:bronze_injector',
+      'tconstruct:seared_drain',
+      'tconstruct:seared_chute'
+    ])
+    .fuelTank(1, 4, 'kubejs:bronze_fuel_tank')
+    .burner(1, 4, 'kubejs:bronze_burner')
+    .injector(1, 4, 'kubejs:bronze_injector')
+    .drain(1, 8, 'tconstruct:seared_drain')
+    .itemInput(0, 8, 'tconstruct:seared_chute')
+    .burnerEfficiency(0.25)
+    .injectorSpeed(0.20)
+})
+```
+
+Selectors accept block IDs, arrays of IDs, and block tags such as `#tconstruct:smeltery/wall`.
+Every role has a minimum and maximum count; use `-1` for no maximum. The generic
+`.role('namespace:name', 'wall', minimum, maximum, blocks)` method supports pack-specific roles.
+Valid positions are `any`, `floor`, `wall`, `frame`, and `ceiling`.
+
+Built-in structural roles are `casing`, `floor`, `wall`, `frame`, and `ceiling`. Functional roles are:
+
+- `fuelTank`: provides fuel to the controller; a scripted tank needs `.tankCapacity(amount)`
+- `fluidTank`: adds `.capacityPerFluidTank(amount)` to molten-fluid capacity per matched block
+- `burner`: reduces fuel consumption according to `.burnerEfficiency(value)` per block
+- `injector` and `nozzle`: increase melting speed according to `.injectorSpeed(value)` per block
+- `drain`, `duct`, `faucet`, `itemInput`, `itemOutput`, `fluidInput`, `fluidOutput`, and `observer`:
+  validate placement/counts and preserve the selected block's native behavior
+
+Use native TConstruct drains, ducts, chutes, and faucets when their capabilities are required. A
+scripted controller exposes its melting inventory to native chutes and normal NeoForge automation.
+All matched role blocks are counted only when they are part of the detected cuboid.
+
+Controller behavior can also be configured with `mode('smeltery'|'foundry')`,
+`geometry(hasFloor, hasFrame, hasCeiling)`, `maxHeight`, `innerLimit`, `capacityPerBlock`,
+`capacityPerFluidTank`, `slotsPerBlock`, `blocksPerFuel`, and `alloying`.
+
+Ordinary KubeJS recipe events remain available. TConstruct recipe JSON can be supplied directly:
+
+```javascript
+ServerEvents.recipes(event => {
+  event.custom({
+    type: 'tconstruct:melting',
+    ingredient: { item: 'minecraft:iron_ingot' },
+    result: { amount: 90, fluid: 'tconstruct:molten_iron' },
+    temperature: 800,
+    time: 57
+  }).id('kubejs:melting/iron_ingot')
+})
+```
 
 To build the installable TConstruct and Mantle port jars:
 
@@ -55,13 +158,13 @@ To build the installable TConstruct and Mantle port jars:
 ./gradlew installModJars
 ```
 
-The task writes the current mod jars and configured runtime mod jars to:
+The task writes only the two installable port jars to:
 
 ```text
 build/install/mods
 ```
 
-JEI and Jade remain development-runtime dependencies and are not copied to the install directory.
+JEI, Jade, KubeJS and Rhino are optional and are not copied to the install directory.
 
 Development
 -----------
@@ -70,6 +173,13 @@ Run the automated GameTest suite:
 
 ```bash
 ./gradlew runGameTestServer
+```
+
+Run the same suite with the packaged Mantle and TConstruct jars alone, without the
+development source sets, optional mods or a shared game directory:
+
+```bash
+./gradlew -PpackagedTests runGameTestServer
 ```
 
 Run a development client:

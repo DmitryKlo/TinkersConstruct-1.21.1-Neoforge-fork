@@ -3,6 +3,10 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/platinum"
+    },
+    {
+      "type": "mantle:tag_filled",
+      "tag": "c:raw_materials/nickel"
     }
   ],
   "type": "tconstruct:ore_melting",

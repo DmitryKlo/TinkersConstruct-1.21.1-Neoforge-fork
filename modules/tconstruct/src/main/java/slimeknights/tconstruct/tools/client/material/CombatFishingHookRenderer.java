@@ -8,7 +8,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider.Context;
-import net.minecraft.client.renderer.entity.FishingHookRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -171,6 +170,10 @@ public class CombatFishingHookRenderer extends EntityRenderer<CombatFishingHook>
     float ny = y * (second * second + second) * 0.5F + 0.25F - py;
     float nz = z * second - pz;
     float length = Mth.sqrt(nx * nx + ny * ny + nz * nz);
+    if (length == 0) {
+      consumer.addVertex(pose, px, py, pz).setColor(0, 0, 0, 255).setNormal(pose, 0, 1, 0);
+      return;
+    }
     nx /= length;
     ny /= length;
     nz /= length;

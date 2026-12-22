@@ -3,41 +3,53 @@ package slimeknights.tconstruct.library.recipe.modifiers;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import net.minecraft.world.item.ItemStack;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator.DuelSidedListener;
+import slimeknights.tconstruct.common.recipe.ActiveRecipeCache;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierId;
 import slimeknights.tconstruct.library.modifiers.util.LazyModifier;
+import slimeknights.tconstruct.library.recipe.modifiers.adding.IDisplayModifierRecipe;
 import slimeknights.tconstruct.library.tools.SlotType;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 
 import javax.annotation.Nullable;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
 /** Logic to check various modifier recipe based properties */
 public class ModifierRecipeLookup {
-  /** Map of salvage recipes for each modifier */
-  private static final Multimap<ModifierId,ModifierSalvage> SALVAGE = HashMultimap.create();
+  /** Special station recipes which provide a slotless modifier without a normal display result. */
+  public interface Slotless {
+    LazyModifier getSlotlessModifier();
+  }
 
-  /** Map of slot type to modifiers added via that slot, better for fetching lists */
-  private static final Multimap<SlotType,LazyModifier> RECIPE_MODIFIERS = HashMultimap.create();
-  /** Map of slot type to modifier IDs added via that slot, better for lookup */
-  private static final Multimap<SlotType,ModifierId> RECIPE_MODIFIER_IDS = HashMultimap.create();
-  /** List of modifiers to show in JEI */
-  private static List<ModifierEntry> RECIPE_MODIFIER_LIST = null;
+  private static final class Index {
+    final Multimap<ModifierId,ModifierSalvage> salvage = HashMultimap.create();
+    final Multimap<SlotType,LazyModifier> modifiers = HashMultimap.create();
+    final Multimap<SlotType,ModifierId> ids = HashMultimap.create();
+    @Nullable List<ModifierEntry> display;
 
-  /** Listener for clearing the caches on recipe reload */
-  private static final DuelSidedListener LISTENER = RecipeCacheInvalidator.addDuelSidedListener(() -> {
-    SALVAGE.clear();
-    RECIPE_MODIFIERS.clear();
-    RECIPE_MODIFIER_IDS.clear();
-    RECIPE_MODIFIER_LIST = null;
+    void add(@Nullable SlotType slot, LazyModifier modifier) {
+      modifiers.put(slot, modifier);
+      ids.put(slot, modifier.getModifierId());
+      display = null;
+    }
+  }
+
+  private static final ActiveRecipeCache<Index> CACHE = new ActiveRecipeCache<>(recipes -> {
+    Index index = new Index();
+    for (var holder : recipes) {
+      if (holder.value() instanceof ModifierSalvage salvage) {
+        index.salvage.put(salvage.getModifier(), salvage);
+      } else if (holder.value() instanceof IDisplayModifierRecipe recipe) {
+        index.add(recipe.getSlotType(), recipe.getDisplayResult().getLazyModifier());
+      } else if (holder.value() instanceof Slotless recipe) {
+        index.add(null, recipe.getSlotlessModifier());
+      }
+    }
+    return index;
   });
-
 
   /* Salvage */
 
@@ -46,8 +58,7 @@ public class ModifierRecipeLookup {
    * @param salvage  Salvage recipe
    */
   public static void addSalvage(ModifierSalvage salvage) {
-    LISTENER.checkClear();
-    SALVAGE.put(salvage.getModifier(), salvage);
+    CACHE.get().salvage.put(salvage.getModifier(), salvage);
   }
 
   /**
@@ -59,7 +70,7 @@ public class ModifierRecipeLookup {
    */
   @Nullable
   public static ModifierSalvage getSalvage(ItemStack stack, IToolStackView tool, ModifierId modifier, int modifierLevel) {
-    for (ModifierSalvage salvage : SALVAGE.get(modifier)) {
+    for (ModifierSalvage salvage : CACHE.get().salvage.get(modifier)) {
       if (salvage.matches(stack, tool, modifierLevel)) {
         return salvage;
       }
@@ -69,47 +80,43 @@ public class ModifierRecipeLookup {
 
 
   /* Recipe modifiers */
-  
+
   /**
    * Adds a modifier requirement, typically called by the recipe
    * @param slotType  Slot type for the modifier, use null for slotless
    * @param modifier  Modifier in that slot
    */
   public static void addRecipeModifier(@Nullable SlotType slotType, LazyModifier modifier) {
-    LISTENER.checkClear();
-    RECIPE_MODIFIERS.put(slotType, modifier);
-    RECIPE_MODIFIER_IDS.put(slotType, modifier.getModifierId());
+    CACHE.get().add(slotType, modifier);
   }
 
   /** Gets a stream of all modifiers obtainable via recipes */
   public static Stream<Modifier> getAllRecipeModifiers() {
-    return RECIPE_MODIFIERS.values().stream().map(LazyModifier::get).distinct();
+    return CACHE.get().modifiers.values().stream().map(LazyModifier::get).distinct();
   }
 
   /** Gets a list of modifier entries for display in JEI, basically the same as creating your own, but the result is cached */
   public static List<ModifierEntry> getRecipeModifierList() {
-    // do not cache an empty list during game start, recipes have not yet loaded
-    if (RECIPE_MODIFIERS.isEmpty()) {
-      return Collections.emptyList();
+    Index index = CACHE.get();
+    if (index.display == null) {
+      index.display = index.modifiers.values().stream().distinct().sorted(Comparator.comparing(LazyModifier::getId))
+        .map(mod -> new ModifierEntry(mod, 1)).toList();
     }
-    if (RECIPE_MODIFIER_LIST == null) {
-      RECIPE_MODIFIER_LIST = RECIPE_MODIFIERS.values().stream().distinct().sorted(Comparator.comparing(LazyModifier::getId)).map(mod -> new ModifierEntry(mod, 1)).toList();
-    }
-    return RECIPE_MODIFIER_LIST;
+    return index.display;
   }
 
   /** Gets a stream of all modifiers obtainable via the given slot type */
   public static Stream<Modifier> getRecipeModifiers(@Nullable SlotType slotType) {
-    return RECIPE_MODIFIERS.get(slotType).stream().map(LazyModifier::get);
+    return CACHE.get().modifiers.get(slotType).stream().map(LazyModifier::get);
   }
 
   /** Checks if the given modifier ID is a recipe modifier */
   public static boolean isRecipeModifier(ModifierId modifier) {
-    return RECIPE_MODIFIER_IDS.containsValue(modifier);
+    return CACHE.get().ids.containsValue(modifier);
   }
 
   /** Checks if the given modifier ID is a recipe modifier */
   public static boolean isRecipeModifier(@Nullable SlotType slotType, ModifierId modifier) {
-    return RECIPE_MODIFIER_IDS.containsEntry(slotType, modifier);
+    return CACHE.get().ids.containsEntry(slotType, modifier);
   }
 }

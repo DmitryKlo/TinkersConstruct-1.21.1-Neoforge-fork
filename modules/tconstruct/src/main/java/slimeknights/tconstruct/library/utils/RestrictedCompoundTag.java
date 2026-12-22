@@ -1,6 +1,5 @@
 package slimeknights.tconstruct.library.utils;
 
-import lombok.RequiredArgsConstructor;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -8,16 +7,27 @@ import net.minecraft.nbt.Tag;
 import javax.annotation.Nullable;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 /**
  * Wrapper around a compound tag to restrict access
  */
-@RequiredArgsConstructor
 public class RestrictedCompoundTag {
   /** Base NBT compound */
   private final CompoundTag tag;
   /** List of tags with restricted access */
   private final Set<String> restrictedKeys;
+  private final Consumer<String> onChange;
+
+  public RestrictedCompoundTag(CompoundTag tag, Set<String> restrictedKeys) {
+    this(tag, restrictedKeys, key -> {});
+  }
+
+  public RestrictedCompoundTag(CompoundTag tag, Set<String> restrictedKeys, Consumer<String> onChange) {
+    this.tag = tag;
+    this.restrictedKeys = restrictedKeys;
+    this.onChange = onChange;
+  }
 
   /**
    * Checks if the data contains the given tag
@@ -129,6 +139,7 @@ public class RestrictedCompoundTag {
   public void put(String name, Tag nbt) {
     if (!restrictedKeys.contains(name)) {
       tag.put(name, nbt);
+      onChange.accept(name);
     }
   }
 
@@ -140,6 +151,7 @@ public class RestrictedCompoundTag {
   public void putInt(String name, int value) {
     if (!restrictedKeys.contains(name)) {
       tag.putInt(name, value);
+      onChange.accept(name);
     }
   }
 
@@ -151,6 +163,7 @@ public class RestrictedCompoundTag {
   public void putBoolean(String name, boolean value) {
     if (!restrictedKeys.contains(name)) {
       tag.putBoolean(name, value);
+      onChange.accept(name);
     }
   }
 
@@ -162,6 +175,7 @@ public class RestrictedCompoundTag {
   public void putFloat(String name, float value) {
     if (!restrictedKeys.contains(name)) {
       tag.putFloat(name, value);
+      onChange.accept(name);
     }
   }
 
@@ -173,6 +187,7 @@ public class RestrictedCompoundTag {
   public void putString(String name, String value) {
     if (!restrictedKeys.contains(name)) {
       tag.putString(name, value);
+      onChange.accept(name);
     }
   }
 
@@ -183,6 +198,7 @@ public class RestrictedCompoundTag {
   public void remove(String name) {
     if (!restrictedKeys.contains(name)) {
       tag.remove(name);
+      onChange.accept(name);
     }
   }
 }

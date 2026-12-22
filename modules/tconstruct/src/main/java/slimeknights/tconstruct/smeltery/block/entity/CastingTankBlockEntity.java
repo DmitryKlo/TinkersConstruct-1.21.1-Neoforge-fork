@@ -272,9 +272,9 @@ public class CastingTankBlockEntity extends TableBlockEntity implements ITankBlo
     if (nbt.isEmpty()) {
       tank.setFluid(FluidStack.EMPTY);
     } else {
-      tank.readFromNBT(level.registryAccess(), nbt);
-      TankBlockEntity.updateLight(this, tank);
+      tank.readFromNBT(serializationRegistries(), nbt);
     }
+    TankBlockEntity.updateLight(this, tank);
   }
 
   @Override
@@ -301,7 +301,7 @@ public class CastingTankBlockEntity extends TableBlockEntity implements ITankBlo
     super.saveSynced(tag);
     // want tank on the client on world load
     if (!tank.isEmpty()) {
-      tag.put(NBTTags.TANK, tank.writeToNBT(level.registryAccess(), new CompoundTag()));
+      tag.put(NBTTags.TANK, tank.writeToNBT(serializationRegistries(), new CompoundTag()));
     }
   }
 

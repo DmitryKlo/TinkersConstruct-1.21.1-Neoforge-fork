@@ -1,5 +1,5 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "tconstruct:crafting_shaped_materials",
   "category": "misc",
   "key": {
     "#": {
@@ -11,6 +11,7 @@
       }
     }
   },
+  "parts": "#",
   "pattern": [
     "###",
     "###",

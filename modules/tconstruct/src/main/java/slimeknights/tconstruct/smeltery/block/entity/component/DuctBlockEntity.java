@@ -3,7 +3,6 @@ package slimeknights.tconstruct.smeltery.block.entity.component;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -100,9 +99,7 @@ public class DuctBlockEntity extends SmelteryFluidIO implements MenuProvider {
   @Override
   protected void loadAdditional(CompoundTag tags, HolderLookup.Provider registries) {
     super.loadAdditional(tags, registries);
-    if (tags.contains(TAG_ITEM, Tag.TAG_COMPOUND)) {
-      itemHandler.readFromNBT(tags.getCompound(TAG_ITEM));
-    }
+    itemHandler.readFromNBT(tags.getCompound(TAG_ITEM), registries);
   }
 
   @Override

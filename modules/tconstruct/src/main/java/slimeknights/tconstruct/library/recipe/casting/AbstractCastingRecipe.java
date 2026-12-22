@@ -9,6 +9,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import slimeknights.mantle.data.loadable.common.IngredientLoadable;
 import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.mantle.data.loadable.primitive.BooleanLoadable;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 
 import javax.annotation.Nonnull;
 
@@ -21,8 +22,12 @@ public abstract class AbstractCastingRecipe implements ICastingRecipe {
 
   @Getter @Nonnull
   private final RecipeType<?> type;
-  @Getter
   private final ResourceLocation id;
+
+  public ResourceLocation getId() {
+    return RecipeHelper.getRecipeId(this, id);
+  }
+
   @Getter
   private final String group;
   /** 'cast' item for recipe (doesn't have to be an actual 'cast') */

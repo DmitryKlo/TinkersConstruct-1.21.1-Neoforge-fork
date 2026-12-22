@@ -3,6 +3,10 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/zinc"
+    },
+    {
+      "type": "mantle:tag_filled",
+      "tag": "c:raw_materials/brass"
     }
   ],
   "type": "tconstruct:ore_melting",

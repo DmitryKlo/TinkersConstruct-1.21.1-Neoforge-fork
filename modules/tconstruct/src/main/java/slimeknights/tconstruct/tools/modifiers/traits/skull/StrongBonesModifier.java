@@ -7,6 +7,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.bus.api.EventPriority;
@@ -48,7 +49,7 @@ public class StrongBonesModifier extends NoLevelsModifier {
     if (ModifierUtil.getModifierLevel(helmet, TinkerModifiers.strongBones.getModifierId()) > 0) {
       MobEffectInstance effect = new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, duration);
       // on simulate, don't apply the effect, just ask if we can apply
-      didSomething = action.execute() ? living.addEffect(effect) : living.canBeAffected(effect);
+      didSomething = action.execute() ? living.addEffect(effect) : CommonHooks.canMobEffectBeApplied(living, effect, null);
       // quick exit on simulate: no more information needed
       if (didSomething && action.simulate()) {
         return true;
@@ -56,7 +57,7 @@ public class StrongBonesModifier extends NoLevelsModifier {
     }
     if (ArmorLevelModule.getLevel(living, CALCIFIABLE) > 0) {
       MobEffectInstance effect = new MobEffectInstance(TinkerEffects.holder(TinkerModifiers.calcifiedEffect), duration, 0);
-      didSomething |= action.execute() ? living.addEffect(effect) : living.canBeAffected(effect);
+      didSomething |= action.execute() ? living.addEffect(effect) : CommonHooks.canMobEffectBeApplied(living, effect, null);
     }
     return didSomething;
   }

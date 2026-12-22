@@ -189,7 +189,7 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
       // easiest approach is to just clear the list and rescan the whole structure; saves having to validate old listeners and ensure no duplicates
       fluidDisplayListeners.clear();
       newStructure.forEachContained(sPos -> {
-        if (level.hasChunkAt(sPos) && level.getBlockEntity(sPos) instanceof IDisplayFluidListener listener) {
+        if (level.isLoaded(sPos) && level.getBlockEntity(sPos) instanceof IDisplayFluidListener listener) {
           fluidDisplayListeners.add(new WeakReference<>(listener));
         }
       });
@@ -307,7 +307,7 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
     // just to clear out invalid references to the old master/no master, nothing should actually change behavior
     if (level != null && !level.isClientSide && structure != null) {
       structure.forEachContained(pos -> {
-        if (level.getBlockEntity(pos) instanceof IServantLogic servant) {
+        if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof IServantLogic servant) {
           servant.onMasterLoad(this);
         }
       });
@@ -376,13 +376,10 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
 
     // structure info updates
     if (formed) {
-      // sync size to the client
-      TinkerNetwork.getInstance().sendToClientsAround(
-        new StructureUpdatePacket(worldPosition, newStructure.getMinPos(), newStructure.getMaxPos(), newStructure.getTanks()), level, worldPosition);
-
       // set master positions
       newStructure.assignMaster(this, oldStructure);
       setStructure(newStructure);
+      syncStructure(newStructure);
       level.invalidateCapabilities(worldPosition);
     } else {
       // clear positions
@@ -398,6 +395,12 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
 
     // clear expand counter either way
     expandCounter = 0;
+  }
+
+  /** Called after capacity and slot counts have been recomputed. */
+  protected void syncStructure(StructureData structure) {
+    TinkerNetwork.getInstance().sendToClientsAround(new StructureUpdatePacket(
+      worldPosition, structure.getMinPos(), structure.getMaxPos(), structure.getTanks()), level, worldPosition);
   }
 
   /**
@@ -594,6 +597,9 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
     // cannot discard fluids or slots while the local structure is still empty.
     if (nbt.contains(TAG_STRUCTURE, Tag.TAG_COMPOUND)) {
       setStructure(multiblock.readFromTag(nbt.getCompound(TAG_STRUCTURE), this.worldPosition));
+    } else if (structure != null && !getBlockState().getValue(ControllerBlock.IN_STRUCTURE)) {
+      setStructure(null);
+      fluidDisplayListeners.clear();
     }
     if (nbt.contains(TAG_TANK, Tag.TAG_COMPOUND)) {
       tank.read(registries, nbt.getCompound(TAG_TANK));
@@ -603,7 +609,7 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
       }
     }
     if (nbt.contains(TAG_INVENTORY, Tag.TAG_COMPOUND)) {
-      meltingInventory.readFromTag(nbt.getCompound(TAG_INVENTORY));
+      meltingInventory.readFromTag(nbt.getCompound(TAG_INVENTORY), registries, structure != null);
     }
     // only exists to be sent server to client in update packets
     if (nbt.contains(TAG_ERROR_POS)) {
@@ -630,8 +636,9 @@ public abstract class HeatingStructureBlockEntity extends NameableBlockEntity im
   public void saveSynced(CompoundTag compound) {
     // Tag that writes to disk and syncs to client
     super.saveSynced(compound);
-    compound.put(TAG_TANK, tank.write(level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.EMPTY, new CompoundTag()));
-    compound.put(TAG_INVENTORY, meltingInventory.writeToTag());
+    HolderLookup.Provider registries = serializationRegistries();
+    compound.put(TAG_TANK, tank.write(registries, new CompoundTag()));
+    compound.put(TAG_INVENTORY, meltingInventory.writeToTag(registries));
     if (texture != Blocks.AIR) {
       compound.putString(TAG_TEXTURE, getTextureName());
     }

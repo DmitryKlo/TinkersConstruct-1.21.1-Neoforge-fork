@@ -8,8 +8,8 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import slimeknights.mantle.data.listener.IEarlySafeManagerReloadListener;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Class that handles notifying recipe caches that they need to invalidate
@@ -17,7 +17,7 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class RecipeCacheInvalidator implements IEarlySafeManagerReloadListener {
   private static final RecipeCacheInvalidator INSTANCE = new RecipeCacheInvalidator();
-  private static final List<BooleanConsumer> listeners = new ArrayList<>();
+  private static final List<BooleanConsumer> listeners = new CopyOnWriteArrayList<>();
 
   /**
    * Adds a new listener that runs every time the recipes are reloaded

@@ -4,6 +4,7 @@ import lombok.Getter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
@@ -65,7 +66,6 @@ public class PotionCastingRecipe implements ICastingRecipe, IMultiRecipe<Display
     this.fluid = fluid;
     this.result = result;
     this.coolingTime = coolingTime;
-    CastingRecipeLookup.registerCastable(result);
   }
 
   @Override
@@ -101,10 +101,7 @@ public class PotionCastingRecipe implements ICastingRecipe, IMultiRecipe<Display
   @Override
   public ItemStack assemble(ICastingContainer inv, HolderLookup.Provider access) {
     ItemStack result = new ItemStack(this.result);
-    var potion = PotionHelper.getPotion(inv.getFluidTag());
-    if (potion != null) {
-      PotionHelper.setPotion(result, potion);
-    }
+    result.set(DataComponents.POTION_CONTENTS, PotionHelper.getContents(inv.getFluidTag()));
     return result;
   }
 

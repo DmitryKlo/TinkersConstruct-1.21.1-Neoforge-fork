@@ -4,7 +4,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.netty.handler.codec.DecoderException;
 import lombok.RequiredArgsConstructor;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -15,6 +14,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import slimeknights.mantle.network.packet.IThreadsafePacket;
+import slimeknights.mantle.util.RegistryHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.modifiers.impl.ComposableModifier;
 import slimeknights.tconstruct.library.utils.GenericTagUtil;
@@ -106,11 +106,18 @@ public class UpdateModifiersPacket implements IThreadsafePacket {
 
     // read in enchantment to modifier mapping
     size = buffer.readVarInt();
+    var registry = (buffer instanceof RegistryFriendlyByteBuf buf ? buf.registryAccess() : RegistryHelper.activeRegistries())
+      .registryOrThrow(Registries.ENCHANTMENT);
+    ImmutableMap.Builder<Enchantment,Modifier> direct = ImmutableMap.builder();
     for (int i = 0; i < size; i++) {
-      buffer.readResourceLocation();
-      buffer.readResourceLocation();
+      ResourceLocation id = buffer.readResourceLocation();
+      Enchantment enchantment = registry.get(id);
+      if (enchantment == null) {
+        throw new DecoderException("Unknown enchantment " + id);
+      }
+      direct.put(enchantment, getModifier(modifiers, new ModifierId(buffer.readResourceLocation())));
     }
-    enchantmentMap = Map.of();
+    enchantmentMap = direct.build();
     ImmutableMap.Builder<TagKey<Enchantment>, Modifier> enchantmentTagBuilder = ImmutableMap.builder();
     size = buffer.readVarInt();
     for (int i = 0; i < size; i++) {
@@ -138,7 +145,13 @@ public class UpdateModifiersPacket implements IThreadsafePacket {
     GenericTagUtil.encodeTags(buffer, Modifier::getId, this.tags);
 
     // enchantment mapping
-    buffer.writeVarInt(0);
+    var registry = (buffer instanceof RegistryFriendlyByteBuf buf ? buf.registryAccess() : RegistryHelper.activeRegistries())
+      .registryOrThrow(Registries.ENCHANTMENT);
+    buffer.writeVarInt(enchantmentMap.size());
+    for (Entry<Enchantment,Modifier> entry : enchantmentMap.entrySet()) {
+      buffer.writeResourceLocation(Objects.requireNonNull(registry.getKey(entry.getKey()), "Unregistered enchantment"));
+      buffer.writeResourceLocation(entry.getValue().getId());
+    }
     buffer.writeVarInt(enchantmentTagMappings.size());
     for (Entry<TagKey<Enchantment>, Modifier> entry : enchantmentTagMappings.entrySet()) {
       buffer.writeResourceLocation(entry.getKey().location());
@@ -153,6 +166,7 @@ public class UpdateModifiersPacket implements IThreadsafePacket {
 
   @Override
   public void handleThreadsafe(IPayloadContext context) {
-    ModifierManager.INSTANCE.updateModifiersFromServer(allModifiers, tags, enchantmentMap, enchantmentTagMappings);
+    ModifierManager.INSTANCE.updateModifiersFromServer(context.player().registryAccess().registryOrThrow(Registries.ENCHANTMENT),
+      allModifiers, tags, enchantmentMap, enchantmentTagMappings);
   }
 }

@@ -18,6 +18,7 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.client.GuiUtil;
 import slimeknights.tconstruct.library.client.materials.MaterialTooltipCache;
@@ -91,6 +92,6 @@ public class PartBuilderCategory implements IRecipeCategory<IDisplayPartBuilderR
 
   @Override
   public ResourceLocation getRegistryName(IDisplayPartBuilderRecipe recipe) {
-    return ResourceLocation.fromNamespaceAndPath("tconstruct", "jei/part_builder/" + Integer.toHexString(System.identityHashCode(recipe)));
+    return RecipeHelper.getRecipeId(recipe, null);
   }
 }

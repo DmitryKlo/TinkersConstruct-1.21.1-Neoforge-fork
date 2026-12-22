@@ -22,6 +22,7 @@ import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.library.json.IntRange;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierId;
+import slimeknights.tconstruct.library.modifiers.util.LazyModifier;
 import slimeknights.tconstruct.library.recipe.RecipeResult;
 import slimeknights.tconstruct.library.recipe.modifiers.ModifierRecipeLookup;
 import slimeknights.tconstruct.library.recipe.modifiers.adding.IDisplayModifierRecipe;
@@ -40,13 +41,17 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Recipe to add a banner to a shield */
-public class BannerModifierRecipe implements ITinkerStationRecipe, IMultiRecipe<IDisplayModifierRecipe> {
+public class BannerModifierRecipe implements ITinkerStationRecipe, IMultiRecipe<IDisplayModifierRecipe>, ModifierRecipeLookup.Slotless {
   @Getter
   private final ResourceLocation id;
 
   public BannerModifierRecipe(ResourceLocation id) {
     this.id = id;
-    ModifierRecipeLookup.addRecipeModifier(null, TinkerModifiers.banner);
+  }
+
+  @Override
+  public LazyModifier getSlotlessModifier() {
+    return TinkerModifiers.banner;
   }
 
   @Override
@@ -100,16 +105,14 @@ public class BannerModifierRecipe implements ITinkerStationRecipe, IMultiRecipe<
       return RecipeResult.pass();
     }
 
-    // get the banner data
-    CustomData bannerCustomData = banner.get(DataComponents.BLOCK_ENTITY_DATA);
-    CompoundTag bannerData = bannerCustomData != null ? bannerCustomData.copyTag() : null;
-    ListTag patterns = new ListTag();
-    if (bannerData != null) {
-      patterns = bannerData.getList("Patterns", Tag.TAG_COMPOUND);
+    var layers = banner.get(DataComponents.BANNER_PATTERNS);
+    if (layers != null) {
+      BannerModule.copyPatterns(persistentData, key, dye, layers);
+    } else {
+      CustomData legacy = banner.get(DataComponents.BLOCK_ENTITY_DATA);
+      BannerModule.copyPatterns(persistentData, key, dye,
+        legacy == null ? new ListTag() : legacy.copyTag().getList("Patterns", Tag.TAG_COMPOUND));
     }
-
-    // apply the pattern
-    BannerModule.copyPatterns(tool.getPersistentData(), key, dye, patterns);
 
     // add the modifier if missing
     if (tool.getModifierLevel(key) == 0) {

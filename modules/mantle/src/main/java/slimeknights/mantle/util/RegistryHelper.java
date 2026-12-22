@@ -3,6 +3,7 @@ package slimeknights.mantle.util;
 import net.minecraft.core.DefaultedRegistry;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
@@ -10,7 +11,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
+import slimeknights.mantle.client.SafeClientAccess;
 
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -18,6 +21,17 @@ import java.util.stream.StreamSupport;
 
 public class RegistryHelper {
   private RegistryHelper() {}
+
+  /** Item capabilities have no level argument. Prefer the server on its thread in singleplayer. */
+  public static RegistryAccess activeRegistries() {
+    var server = ServerLifecycleHooks.getCurrentServer();
+    if (server != null && server.isSameThread()) {
+      return server.registryAccess();
+    }
+    RegistryAccess client = SafeClientAccess.getRegistryAccess();
+    if (client != null) return client;
+    return server != null ? server.registryAccess() : RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+  }
 
   /** Gets the registry for the given key, dealing with tags */
   @Nullable

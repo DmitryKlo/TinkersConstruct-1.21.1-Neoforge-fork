@@ -30,14 +30,32 @@
           "type": "minecraft:item",
           "functions": [
             {
-              "function": "tconstruct:add_tool_data"
+              "function": "tconstruct:add_tool_data",
+              "materials": [
+                {
+                  "type": "tconstruct:ancient"
+                },
+                {
+                  "type": "tconstruct:ancient"
+                }
+              ]
             }
           ],
           "name": "tconstruct:battlesign",
           "weight": 5
         },
         {
-          "type": "tconstruct:tool_part"
+          "type": "tconstruct:tool_part",
+          "material": {
+            "type": "tconstruct:random",
+            "allow_hidden": true,
+            "material": {
+              "type": "mantle:tag",
+              "tag": "tconstruct:bartered"
+            }
+          },
+          "tag": "tconstruct:parts/bartered",
+          "weight": 8
         }
       ],
       "name": "main"

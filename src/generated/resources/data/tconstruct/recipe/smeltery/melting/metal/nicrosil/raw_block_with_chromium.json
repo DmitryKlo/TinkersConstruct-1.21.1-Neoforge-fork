@@ -3,6 +3,10 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/chromium"
+    },
+    {
+      "type": "mantle:tag_filled",
+      "tag": "c:storage_blocks/raw_nicrosil"
     }
   ],
   "type": "tconstruct:ore_melting",

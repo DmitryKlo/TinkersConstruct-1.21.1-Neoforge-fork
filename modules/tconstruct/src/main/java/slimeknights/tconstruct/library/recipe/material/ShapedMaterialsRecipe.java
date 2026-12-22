@@ -22,7 +22,6 @@ import net.minecraft.world.level.Level;
 import slimeknights.mantle.data.loadable.Loadable;
 import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.mantle.recipe.helper.LoggingRecipeSerializer;
-import slimeknights.mantle.util.LogicHelper;
 import slimeknights.tconstruct.library.materials.definition.MaterialVariantId;
 import slimeknights.tconstruct.library.tools.nbt.MaterialNBT;
 import slimeknights.tconstruct.library.tools.nbt.ToolStack;
@@ -31,7 +30,6 @@ import slimeknights.tconstruct.tables.TinkerTables;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -161,8 +159,9 @@ public class ShapedMaterialsRecipe extends ShapedRecipe implements MaterialsCraf
       // add extra materials
       builder.add(extraMaterials);
       ToolStack.from(stack).setMaterials(builder.build());
+      return stack;
     }
-    return stack;
+    return ItemStack.EMPTY;
   }
 
   @Override
@@ -190,30 +189,20 @@ public class ShapedMaterialsRecipe extends ShapedRecipe implements MaterialsCraf
       return copy;
     }
 
-    /** Parses the shaped key for the extra parts mapping. Vanilla hides this helper in 1.21. */
-    private static Map<Character, Ingredient> keyFromJson(JsonObject json) {
-      Map<Character, Ingredient> key = new HashMap<>();
-      for (Map.Entry<String, com.google.gson.JsonElement> entry : json.entrySet()) {
-        String symbol = entry.getKey();
-        if (symbol.length() != 1) {
-          throw new JsonSyntaxException("Invalid key entry: '" + symbol + "' is an invalid symbol (must be 1 character only).");
-        }
-        if (" ".equals(symbol)) {
-          throw new JsonSyntaxException("Invalid key entry: ' ' is a reserved symbol.");
-        }
-        key.put(symbol.charAt(0), Ingredient.CODEC_NONEMPTY.parse(JsonOps.INSTANCE, entry.getValue()).getOrThrow(IllegalStateException::new));
-      }
-      key.put(' ', Ingredient.EMPTY);
-      return key;
-    }
-
     public ShapedMaterialsRecipe fromJson(ResourceLocation recipeId, JsonObject json) {
       ShapedRecipe vanilla = RecipeSerializer.SHAPED_RECIPE.codec().codec().parse(JsonOps.INSTANCE, normalizeVanillaRecipeJson(json)).getOrThrow(IllegalStateException::new);
-      Map<Character, Ingredient> key = keyFromJson(GsonHelper.getAsJsonObject(json, "key"));
+      // Use the same ingredient objects in the slot grid and the material part table.
+      // Network encoding stores indices, and custom ingredients need not compare structurally.
+      var data = ShapedRecipePattern.Data.MAP_CODEC.codec().parse(JsonOps.INSTANCE, json).getOrThrow(JsonSyntaxException::new);
+      var pattern = ShapedRecipePattern.of(data.key(), data.pattern());
+      Map<Character, Ingredient> key = data.key();
 
       // specific to shaped part recipe, map from a pattern string to the ingredients for each character
       // saves memory by not having separate copies of each, plus simplifies the JSON
       String partPattern = GsonHelper.getAsString(json, "parts");
+      if (partPattern.isEmpty()) {
+        throw new JsonSyntaxException("A material recipe needs at least one part");
+      }
       List<Ingredient> parts = new ArrayList<>();
       for (int i = 0; i < partPattern.length(); i++) {
         char sym = partPattern.charAt(i);
@@ -223,7 +212,7 @@ public class ShapedMaterialsRecipe extends ShapedRecipe implements MaterialsCraf
         }
         parts.add(ingredient);
       }
-      return new ShapedMaterialsRecipe(recipeId, vanilla.getGroup(), vanilla.category(), vanilla.getWidth(), vanilla.getHeight(), vanilla.getIngredients(), vanilla.getResultItem(null), vanilla.showNotification(), List.copyOf(parts), MATERIAL_FIELD.get(json));
+      return new ShapedMaterialsRecipe(recipeId, vanilla.getGroup(), vanilla.category(), pattern.width(), pattern.height(), pattern.ingredients(), vanilla.getResultItem(null), vanilla.showNotification(), List.copyOf(parts), MATERIAL_FIELD.get(json));
     }
 
     @Override
@@ -257,13 +246,13 @@ public class ShapedMaterialsRecipe extends ShapedRecipe implements MaterialsCraf
       // form inputs and parts lists
       NonNullList<Ingredient> inputs = NonNullList.withSize(width * height, Ingredient.EMPTY);
       for (int i = 0; i < inputs.size(); i++) {
-        inputs.set(i, LogicHelper.getOrDefault(distinct, buffer.readByte(), Ingredient.EMPTY));
+        inputs.set(i, distinct.get(buffer.readUnsignedByte()));
       }
       size = buffer.readVarInt();
       // read in parts
       List<Ingredient> parts = new ArrayList<>(size);
       for (int i = 0; i < size; i++) {
-        parts.add(i, LogicHelper.getOrDefault(distinct, buffer.readByte(), Ingredient.EMPTY));
+        parts.add(i, distinct.get(buffer.readUnsignedByte()));
       }
       return new ShapedMaterialsRecipe(recipeId, group, category, width, height, inputs, result, showNotification, List.copyOf(parts), extraMaterials);
     }
@@ -291,12 +280,20 @@ public class ShapedMaterialsRecipe extends ShapedRecipe implements MaterialsCraf
       }
       // to sync inputs, we just sync the index within the distinct list
       for (Ingredient ingredient : inputs) {
-        buffer.writeByte(distinct.indexOf(ingredient));
+        int index = distinct.indexOf(ingredient);
+        if (index < 0 || index > 255) {
+          throw new IllegalStateException("Invalid ingredient index " + index + " for " + recipe.getId());
+        }
+        buffer.writeByte(index);
       }
       // parts size is not determine from ingredients size, so sync it directly
       buffer.writeVarInt(recipe.parts.size());
       for (Ingredient ingredient : recipe.parts) {
-        buffer.writeByte(distinct.indexOf(ingredient));
+        int index = distinct.indexOf(ingredient);
+        if (index < 0 || index > 255) {
+          throw new IllegalStateException("Invalid ingredient index " + index + " for " + recipe.getId());
+        }
+        buffer.writeByte(index);
       }
     }
   }

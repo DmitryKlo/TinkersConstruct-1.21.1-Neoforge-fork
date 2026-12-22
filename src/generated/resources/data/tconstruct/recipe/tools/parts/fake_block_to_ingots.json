@@ -1,5 +1,5 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "tconstruct:crafting_shapeless_materials",
   "category": "misc",
   "ingredients": [
     {
@@ -11,6 +11,7 @@
       }
     }
   ],
+  "parts": 1,
   "result": {
     "count": 9,
     "id": "tconstruct:fake_ingot"

@@ -52,7 +52,8 @@ public class SolidFuelModule extends FuelModule {
       ItemStack stack = handler.getStackInSlot(i);
       int time = stack.getBurnTime(TinkerRecipeTypes.FUEL.get()) / 4;
       if (time > 0) {
-        MeltingFuel solid = MeltingFuelLookup.getSolid();
+        MeltingFuel solid = MeltingFuelLookup.getSolid(getLevel().getRecipeManager());
+        if (solid.getRate() <= 0) return 0;
         if (consume) {
           ItemStack extracted = handler.extractItem(i, 1, false);
           if (ItemStack.isSameItem(extracted, stack)) {
@@ -88,10 +89,7 @@ public class SolidFuelModule extends FuelModule {
 
   /** Fetches any relevant fuel handlers from the target position */
   private void fetchHandlers() {
-    // if we have handlers, nothing to do
-    if (fluidHandler != null && itemHandler != null) {
-      return;
-    }
+    resetHandler();
     Level level = getLevel();
     BlockEntity te = level.getBlockEntity(fuelPos);
     if (te != null) {

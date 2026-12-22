@@ -29,6 +29,7 @@ repo
 # local debug/output artifacts
 *.log
 *.txt
+!/modules/tconstruct/src/main/resources/kubejs.plugins.txt
 *.md
 !/README.md
 !/modules/tconstruct/src/upstream/resources/**/*.txt

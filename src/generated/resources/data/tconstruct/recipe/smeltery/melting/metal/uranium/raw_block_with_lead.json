@@ -3,6 +3,10 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/lead"
+    },
+    {
+      "type": "mantle:tag_filled",
+      "tag": "c:storage_blocks/raw_uranium"
     }
   ],
   "type": "tconstruct:ore_melting",

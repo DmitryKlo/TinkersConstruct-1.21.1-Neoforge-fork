@@ -3,6 +3,7 @@ package slimeknights.tconstruct.library.tools.nbt;
 import com.google.common.collect.ImmutableSet;
 import lombok.AccessLevel;
 import lombok.Getter;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -10,6 +11,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.ApiStatus.Internal;
 import slimeknights.mantle.util.StackDataHelper;
@@ -82,9 +84,12 @@ public class ToolStack implements IToolStackView {
   /** Tool definition, describing part count and alike */
   @Getter
   private final ToolDefinition definition;
-  /** Original tool NBT */
+  /** Mutable working copy, never the contents of a shared item component. */
   @Getter(AccessLevel.PROTECTED)
   private CompoundTag nbt;
+  @Nullable private ItemStack owner;
+  @Nullable private CustomData snapshot;
+  private boolean rebuilding;
   /** Public view of the internal NBT, to give to modifier hooks */
   private RestrictedCompoundTag restrictedNBT;
 
@@ -142,7 +147,7 @@ public class ToolStack implements IToolStackView {
   /**
    * Creates a tool stack from an item stack
    * @param stack    Base stack
-   * @param copyNbt  If true, NBT is copied from the stack
+   * @param copyNbt  If true, changes stay detached from the stack
    * @return  Tool stack
    */
   private static ToolStack from(ItemStack stack, boolean copyNbt) {
@@ -150,33 +155,24 @@ public class ToolStack implements IToolStackView {
     ToolDefinition definition = item instanceof IModifiable mod
                                 ? mod.getToolDefinition()
                                 : ToolDefinition.EMPTY;
-    CompoundTag nbt = StackDataHelper.getTag(stack);
-    if (nbt == null) {
-      nbt = new CompoundTag();
-      if (!copyNbt) {
-        // only a wrongly made tool will have an empty definition. check preferred to a tag check as tags may not be loaded when this is first called
-        if (definition != ToolDefinition.EMPTY) {
-          // bypass the setter as vanilla insists on setting damage values there, along with verifying the tag
-          // both are things we will do later, doing so now causes us to recursively call this method (though not infinite)
-          StackDataHelper.setTag(stack, nbt);
-          // no need to set the damage value, if the tool wanted it set the stack would have had a tag already
-        } else {
-          switch (Config.COMMON.logInvalidToolStack.get()) {
-            case STACKTRACE ->
-              TConstruct.LOG.warn("Tool stack constructed using non-modifiable tool, this may cause issues as it has no NBT. Stacktrace can be disabled in config.", new Exception("Stack trace"));
-            case WARNING ->
-              TConstruct.LOG.warn("Tool stack constructed using non-modifiable tool, this may cause issues as it has no NBT. To debug this issue or disable the warning, use logInvalidToolStack in the config.");
-          }
+    CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+    ToolStack tool = from(item, definition, data == null ? new CompoundTag() : data.copyTag());
+    if (!copyNbt && !stack.isEmpty()) {
+      if (definition != ToolDefinition.EMPTY) {
+        tool.owner = stack;
+        tool.snapshot = data;
+      } else if (data == null) {
+        switch (Config.COMMON.logInvalidToolStack.get()) {
+          case STACKTRACE -> TConstruct.LOG.warn("Tool stack created for a non-modifiable item without data", new Exception("Stack trace"));
+          case WARNING -> TConstruct.LOG.warn("Tool stack created for a non-modifiable item without data");
         }
       }
-    } else if (copyNbt) {
-      nbt = nbt.copy();
     }
-    return from(item, definition, nbt);
+    return tool;
   }
 
   /**
-   * Creates a tool stack from the given item stack, not copying NBT
+   * Creates a write-through view of the given item stack
    * @param stack  Stack
    * @return  Tool stack
    */
@@ -217,6 +213,7 @@ public class ToolStack implements IToolStackView {
    * @return  Copy of this tool
    */
   public ToolStack copy() {
+    refreshIfChanged();
     ToolStack tool = from(item, definition, nbt.copy());
     // copy over relevant loaded data
     tool.damage = this.damage;
@@ -240,22 +237,68 @@ public class ToolStack implements IToolStackView {
     this.multipliers = null;
     this.volatileModData = null;
     this.persistentModData = null;
+    this.restrictedNBT = null;
   }
 
   /** Updates the tool stack instance to match the given item stack */
   @Internal
   public void refreshTag(ItemStack stack) {
-    CompoundTag tag = StackDataHelper.getTag(stack);
-    if (tag == null) {
-      tag = new CompoundTag();
-      StackDataHelper.setTag(stack, tag);
-    }
-    this.nbt = tag;
+    this.owner = stack;
+    this.snapshot = stack.get(DataComponents.CUSTOM_DATA);
+    this.nbt = snapshot == null ? new CompoundTag() : snapshot.copyTag();
     clearCache();
+  }
+
+  /** Capabilities and modifier hooks may hold another view of the same stack. */
+  private void refreshIfChanged() {
+    if (!rebuilding && owner != null && owner.get(DataComponents.CUSTOM_DATA) != snapshot) {
+      refreshTag(owner);
+    }
+  }
+
+  private void commit() {
+    if (!rebuilding && owner != null && !owner.isEmpty()) {
+      StackDataHelper.setTag(owner, nbt);
+      snapshot = owner.get(DataComponents.CUSTOM_DATA);
+    }
+  }
+
+  private static void copyKey(CompoundTag from, CompoundTag to, String key) {
+    Tag value = from.get(key);
+    if (value == null) {
+      to.remove(key);
+    } else {
+      to.put(key, value.copy());
+    }
+  }
+
+  private void rawDataChanged(CompoundTag source, String key) {
+    refreshIfChanged();
+    if (source != nbt) {
+      copyKey(source, nbt, key);
+    }
+    commit();
+  }
+
+  private void persistentDataChanged(CompoundTag source, @Nullable String key) {
+    refreshIfChanged();
+    // A hook can keep a reference to its data while another hook changes the same item.
+    CompoundTag current = nbt.getCompound(TAG_PERSISTENT_MOD_DATA);
+    if (current != source) {
+      if (key == null) {
+        current = source.copy();
+      } else {
+        copyKey(source, current, key);
+      }
+      nbt.put(TAG_PERSISTENT_MOD_DATA, current);
+      persistentModData = null;
+    }
+    commit();
   }
 
   /** Creates an item stack from this tool stack */
   public ItemStack createStack(int size) {
+    refreshIfChanged();
     ItemStack stack = new ItemStack(item, size);
     // set the raw tag to avoid going through verifyTagAfterLoad and rebuilding stats again
     StackDataHelper.setTag(stack, nbt);
@@ -280,26 +323,21 @@ public class ToolStack implements IToolStackView {
   /**
    * Sets the NBT on the given stack
    * @param stack  Stack instance
-   * @param copyNBT  If true, copies the NBT
+   * @param copyNBT  Kept for compatibility; components always own their NBT
    * @return  New NBT
    */
   public ItemStack updateStack(ItemStack stack, boolean copyNBT) {
     if (stack.getItem() != item) {
       throw new IllegalArgumentException("Wrong item in stack");
     }
-    // set the raw tag to avoid going through verifyTagAfterLoad and rebuilding stats again
-    // TODO: is there any reason we copy NBT here? might be worth never copying
-    if (copyNBT) {
-      StackDataHelper.setTag(stack, nbt.copy());
-    } else {
-      StackDataHelper.setTag(stack, nbt);
+    refreshIfChanged();
+    // CustomData.of always takes its own copy, including for the legacy copyNBT=false overload.
+    CompoundTag data = nbt;
+    if (!data.contains(TAG_DAMAGE, Tag.TAG_ANY_NUMERIC) && stack.getItem().isDamageable(stack)) {
+      data = data.copy();
+      data.putInt(TAG_DAMAGE, 0);
     }
-    // ensure the damage value is set on the stack for the sake of stacking, since bypassing the vanilla setter skips that
-    CompoundTag stackTag = StackDataHelper.getOrCreateTag(stack);
-    if (!stackTag.contains(TAG_DAMAGE, Tag.TAG_ANY_NUMERIC) && stack.getItem().isDamageable(stack)) {
-      stackTag.putInt(TAG_DAMAGE, 0);
-      StackDataHelper.setTag(stack, stackTag);
-    }
+    StackDataHelper.setTag(stack, data);
     return stack;
   }
 
@@ -318,17 +356,17 @@ public class ToolStack implements IToolStackView {
    * @return  Tool NBT without access to internal tags
    */
   public RestrictedCompoundTag getRestrictedNBT() {
+    refreshIfChanged();
     if (restrictedNBT == null) {
-      restrictedNBT = new RestrictedCompoundTag(nbt, RESTRICTED_TAGS);
+      CompoundTag source = nbt;
+      restrictedNBT = new RestrictedCompoundTag(source, RESTRICTED_TAGS, key -> rawDataChanged(source, key));
     }
     return restrictedNBT;
   }
 
   @Override
   public boolean isSameStack(ItemStack stack) {
-    // tool stacks share NBT with their stack instance unless copied so changes are mirrored
-    // item check allows empty as empty stacks change their item to air. This won't false positive with ItemStack#EMPTY as the NBT won't match.
-    return nbt == StackDataHelper.getTag(stack) && (stack.isEmpty() || stack.getItem() == item);
+    return owner == stack;
   }
 
 
@@ -340,6 +378,7 @@ public class ToolStack implements IToolStackView {
    */
   @Override
   public boolean isBroken() {
+    refreshIfChanged();
     if (broken == null) {
       broken = nbt.getBoolean(TAG_BROKEN);
     }
@@ -348,6 +387,7 @@ public class ToolStack implements IToolStackView {
 
   @Override
   public boolean isUnbreakable() {
+    refreshIfChanged();
     return nbt.getBoolean(TAG_UNBREAKABLE);
   }
 
@@ -372,6 +412,7 @@ public class ToolStack implements IToolStackView {
    * @return  Damage ignoring broken state
    */
   protected int getDamageRaw() {
+    refreshIfChanged();
     if (damage == -1) {
       damage = nbt.getInt(TAG_DAMAGE);
     }
@@ -421,6 +462,7 @@ public class ToolStack implements IToolStackView {
     }
     this.damage = damage;
     nbt.putInt(TAG_DAMAGE, damage);
+    commit();
   }
 
   /* Stats */
@@ -431,6 +473,7 @@ public class ToolStack implements IToolStackView {
    */
   @Override
   public StatsNBT getStats() {
+    refreshIfChanged();
     if (stats == null) {
       stats = StatsNBT.readFromNBT(nbt.get(TAG_STATS));
     }
@@ -453,6 +496,7 @@ public class ToolStack implements IToolStackView {
 
   @Override
   public MultiplierNBT getMultipliers() {
+    refreshIfChanged();
     if (multipliers == null) {
       multipliers = MultiplierNBT.readFromNBT(nbt.get(TAG_MULTIPLIERS));
     }
@@ -478,6 +522,7 @@ public class ToolStack implements IToolStackView {
 
   @Override
   public MaterialNBT getMaterials() {
+    refreshIfChanged();
     if (!getDefinition().hasMaterials()) {
       return MaterialNBT.EMPTY;
     }
@@ -492,6 +537,7 @@ public class ToolStack implements IToolStackView {
    * @param materials  New materials
    */
   protected void setMaterialsRaw(MaterialNBT materials) {
+    refreshIfChanged();
     this.materials = materials;
     if (materials == MaterialNBT.EMPTY) {
       this.nbt.remove(TAG_MATERIALS);
@@ -539,6 +585,7 @@ public class ToolStack implements IToolStackView {
    */
   @Override
   public ModifierNBT getUpgrades() {
+    refreshIfChanged();
     if (upgrades == null) {
       upgrades = ModifierNBT.readFromNBT(nbt.get(TAG_UPGRADES));
     }
@@ -550,6 +597,7 @@ public class ToolStack implements IToolStackView {
    * @param modifiers  New upgrades
    */
   public void setUpgrades(ModifierNBT modifiers) {
+    refreshIfChanged();
     this.upgrades = modifiers;
     nbt.put(TAG_UPGRADES, modifiers.serializeToNBT());
     rebuildStats();
@@ -599,6 +647,7 @@ public class ToolStack implements IToolStackView {
 
   @Override
   public ModifierNBT getModifiers() {
+    refreshIfChanged();
     if (modifiers == null) {
       modifiers = ModifierNBT.readFromNBT(nbt.get(TAG_MODIFIERS));
     }
@@ -619,22 +668,23 @@ public class ToolStack implements IToolStackView {
 
   @Override
   public ToolDataNBT getPersistentData() {
+    refreshIfChanged();
     if (persistentModData == null) {
-      // parse if the tag already exists
-      if (nbt.contains(TAG_PERSISTENT_MOD_DATA, Tag.TAG_COMPOUND)) {
-        persistentModData = ToolDataNBT.readFromNBT(nbt.getCompound(TAG_PERSISTENT_MOD_DATA));
-      } else {
-        // if no tag exists, create it
-        CompoundTag tag = new CompoundTag();
-        nbt.put(TAG_PERSISTENT_MOD_DATA, tag);
-        persistentModData = ToolDataNBT.readFromNBT(tag);
-      }
+      CompoundTag source = nbt.getCompound(TAG_PERSISTENT_MOD_DATA);
+      nbt.put(TAG_PERSISTENT_MOD_DATA, source);
+      persistentModData = new ToolDataNBT(source) {
+        @Override
+        protected void changed(@Nullable String key) {
+          persistentDataChanged(source, key);
+        }
+      };
     }
     return persistentModData;
   }
 
   @Override
   public IModDataView getVolatileData() {
+    refreshIfChanged();
     if (volatileModData == null) {
       // parse if the tag already exists
       if (nbt.contains(TAG_VOLATILE_MOD_DATA, Tag.TAG_COMPOUND)) {
@@ -693,6 +743,7 @@ public class ToolStack implements IToolStackView {
 
   /** Called on inventory tick to ensure the tool has all required data including materials and starting slots, prevents tools with no stats from existing */
   public void ensureHasData() {
+    refreshIfChanged();
     // if we try initializing before datapacks load we will get garbage data
     if (definition.isDataLoaded()) {
       // check if missing materials; either means we have none or too few
@@ -713,6 +764,18 @@ public class ToolStack implements IToolStackView {
    * Recalculates any relevant cached data. Called after either the materials or modifiers list changes
    */
   public void rebuildStats() {
+    refreshIfChanged();
+    boolean nested = rebuilding;
+    rebuilding = true;
+    try {
+      rebuildStatsInternal();
+    } finally {
+      rebuilding = nested;
+    }
+    commit();
+  }
+
+  private void rebuildStatsInternal() {
     // quick safety checks: to rebuild stats we need
     // * tool definition (contains stats and traits)
     // * material registry (to fetch material stats and traits)

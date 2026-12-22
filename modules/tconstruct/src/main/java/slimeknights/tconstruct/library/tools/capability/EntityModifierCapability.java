@@ -8,13 +8,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.capabilities.EntityCapability;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.tools.nbt.ModifierNBT;
 
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.ArrayList;
 import java.util.function.Predicate;
 
@@ -49,7 +50,11 @@ public class EntityModifierCapability {
   public static final EntityCapability<EntityModifiers, Void> CAPABILITY = EntityCapability.createVoid(ID, EntityModifiers.class);
 
   /** Cached modifier data keyed by entity instance */
-  private static final Map<Entity, EntityModifiersImpl> DATA = new WeakHashMap<>();
+  private static final AttachmentType<EntityModifiersImpl> DATA = AttachmentType.builder(holder -> loadData((Entity) holder)).build();
+
+  public static void registerAttachment(RegisterEvent event) {
+    event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ID, () -> DATA);
+  }
 
   /** Gets the capability for the entity or an empty instance if missing */
   public static EntityModifiers getCapability(Entity entity) {
@@ -91,7 +96,7 @@ public class EntityModifierCapability {
 
   /** Gets or creates modifier data for the entity */
   private static EntityModifiersImpl getData(Entity entity) {
-    return DATA.computeIfAbsent(entity, EntityModifierCapability::loadData);
+    return entity.getData(DATA);
   }
 
   /** Loads modifier data from entity persistent NBT */

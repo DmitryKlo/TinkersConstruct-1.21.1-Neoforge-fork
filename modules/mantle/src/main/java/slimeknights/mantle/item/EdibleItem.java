@@ -1,7 +1,6 @@
 package slimeknights.mantle.item;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -31,7 +30,7 @@ public class EdibleItem extends Item {
       for (FoodProperties.PossibleEffect possibleEffect : food.effects()) {
         MobEffectInstance effect = possibleEffect.effect();
         if (effect != null) {
-          tooltip.add(Component.literal(I18n.get(effect.getDescriptionId()).trim()).withStyle(ChatFormatting.GRAY));
+          tooltip.add(Component.translatable(effect.getDescriptionId()).withStyle(ChatFormatting.GRAY));
         }
       }
     }

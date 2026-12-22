@@ -1,13 +1,13 @@
 package slimeknights.tconstruct.tables.menu.slot;
 
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /** Slot for accessing player armor */
@@ -30,6 +30,12 @@ public class ArmorSlot extends Slot {
   }
 
   @Override
+  public void setByPlayer(ItemStack newStack, ItemStack oldStack) {
+    player.onEquipItem(slotType, oldStack, newStack);
+    super.setByPlayer(newStack, oldStack);
+  }
+
+  @Override
   public int getMaxStackSize() {
     return 1;
   }
@@ -42,6 +48,7 @@ public class ArmorSlot extends Slot {
   @Override
   public boolean mayPickup(Player player) {
     ItemStack stack = this.getItem();
-    return stack.isEmpty() || player.isCreative() || !EnchantmentHelper.hasTag(stack, EnchantmentTags.CURSE);
+    return (stack.isEmpty() || player.isCreative() || !EnchantmentHelper.has(stack, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))
+        && super.mayPickup(player);
   }
 }

@@ -15,9 +15,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.alchemy.Potions;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
 import slimeknights.mantle.registration.ForgeRegistries;
 import slimeknights.mantle.registration.RegistryObject;
 import slimeknights.mantle.registration.deferred.PotionDeferredRegister;
@@ -42,15 +40,19 @@ public class TinkerEffects extends TinkerModule {
   private static final PotionDeferredRegister POTIONS = new PotionDeferredRegister(TConstruct.MOD_ID);
 
   // slimy potions
-  public static final RegistryObject<TinkerEffect> experienced = MOB_EFFECTS.register("experienced", () -> new TinkerEffect(MobEffectCategory.BENEFICIAL, 0x82c873, true).addAttributeModifier(TinkerAttributes.EXPERIENCE_MULTIPLIER.get(), "ccffb654-9988-451e-9539-f74934274df1", 0.25f, Operation.ADD_MULTIPLIED_BASE));
-  public static final RegistryObject<TinkerEffect> ricochet = MOB_EFFECTS.register("ricochet", () -> new TinkerEffect(MobEffectCategory.NEUTRAL, 0x01cbcd, true).addAttributeModifier(TinkerAttributes.KNOCKBACK_MULTIPLIER.get(), "58a4bc13-366f-4f76-82f5-705451498c24", 0.5f, Operation.ADD_MULTIPLIED_BASE));
+  public static final RegistryObject<TinkerEffect> experienced = MOB_EFFECTS.register("experienced", () -> new TinkerEffect(MobEffectCategory.BENEFICIAL, 0x82c873, true).addAttributeModifier(
+    BuiltInRegistries.ATTRIBUTE.wrapAsHolder(TinkerAttributes.EXPERIENCE_MULTIPLIER.get()), ResourceLocation.withDefaultNamespace("ccffb654-9988-451e-9539-f74934274df1"), 0.25f, Operation.ADD_MULTIPLIED_BASE));
+  public static final RegistryObject<TinkerEffect> ricochet = MOB_EFFECTS.register("ricochet", () -> new TinkerEffect(MobEffectCategory.NEUTRAL, 0x01cbcd, true).addAttributeModifier(
+    BuiltInRegistries.ATTRIBUTE.wrapAsHolder(TinkerAttributes.KNOCKBACK_MULTIPLIER.get()), ResourceLocation.withDefaultNamespace("58a4bc13-366f-4f76-82f5-705451498c24"), 0.5f, Operation.ADD_MULTIPLIED_BASE));
   public static final RegistryObject<TinkerEffect> enderference = MOB_EFFECTS.register("enderference", () -> new TinkerEffect(MobEffectCategory.HARMFUL, 0xD37CFF, true));
   /** Projectile persistent data key to allow ranged modifiers to hit endermen. */
   public static final ResourceLocation ENDERFERENCE_KEY = enderference.getId();
 
   // slimy cakes
-  public static final RegistryObject<TinkerEffect> bouncy = MOB_EFFECTS.register("bouncy", () -> new TinkerEffect(MobEffectCategory.BENEFICIAL, 0x71AC63, true).addAttributeModifier(TinkerAttributes.BOUNCY.get(), "5de036ed-bc47-4965-9348-64c3ab5c8ae8", 1, Operation.ADD_VALUE));
-  public static final RegistryObject<TinkerEffect> doubleJump = MOB_EFFECTS.register("double_jump", () -> new TinkerEffect(MobEffectCategory.BENEFICIAL, 0xA99B87, true).addAttributeModifier(TinkerAttributes.JUMP_COUNT.get(), "9863601a-9d4a-4708-b348-4bf9fe6c0bbd", 1, Operation.ADD_VALUE));
+  public static final RegistryObject<TinkerEffect> bouncy = MOB_EFFECTS.register("bouncy", () -> new TinkerEffect(MobEffectCategory.BENEFICIAL, 0x71AC63, true).addAttributeModifier(
+    BuiltInRegistries.ATTRIBUTE.wrapAsHolder(TinkerAttributes.BOUNCY.get()), ResourceLocation.withDefaultNamespace("5de036ed-bc47-4965-9348-64c3ab5c8ae8"), 1, Operation.ADD_VALUE));
+  public static final RegistryObject<TinkerEffect> doubleJump = MOB_EFFECTS.register("double_jump", () -> new TinkerEffect(MobEffectCategory.BENEFICIAL, 0xA99B87, true).addAttributeModifier(
+    BuiltInRegistries.ATTRIBUTE.wrapAsHolder(TinkerAttributes.JUMP_COUNT.get()), ResourceLocation.withDefaultNamespace("9863601a-9d4a-4708-b348-4bf9fe6c0bbd"), 1, Operation.ADD_VALUE));
   public static final RegistryObject<AntigravityEffect> antigravity = MOB_EFFECTS.register("antigravity", AntigravityEffect::new);
   public static final RegistryObject<ReturningEffect> returning = MOB_EFFECTS.register("returning", ReturningEffect::new);
 
@@ -59,7 +61,8 @@ public class TinkerEffects extends TinkerModule {
   public static final RegistryObject<MagneticEffect> magnetic = MOB_EFFECTS.register("magnetic", MagneticEffect::new);
   public static final RegistryObject<TinkerEffect> selfDestructing = MOB_EFFECTS.register("self_destructing", SelfDestructiveEffect::new);
   public static final RegistryObject<RepulsiveEffect> repulsive = MOB_EFFECTS.register("repulsive", RepulsiveEffect::new);
-  public static final RegistryObject<TinkerEffect> pierce = MOB_EFFECTS.register("pierce", () -> new TinkerEffect(MobEffectCategory.HARMFUL, 0xD1D37A, true).addAttributeModifier(Attributes.ARMOR, "cd45be7c-c86f-4a7e-813b-42a44a054f44", -1, Operation.ADD_VALUE));
+  public static final RegistryObject<TinkerEffect> pierce = MOB_EFFECTS.register("pierce", () -> new TinkerEffect(MobEffectCategory.HARMFUL, 0xD1D37A, true).addAttributeModifier(
+    Attributes.ARMOR, ResourceLocation.withDefaultNamespace("cd45be7c-c86f-4a7e-813b-42a44a054f44"), -1, Operation.ADD_VALUE));
   // damage boost
   public static final RegistryObject<TinkerEffect> conductive = MOB_EFFECTS.register("conductive", () -> new TinkerEffect(MobEffectCategory.HARMFUL, 0xF2D500, true));
   public static final RegistryObject<TinkerEffect> venom = MOB_EFFECTS.register("venom", () -> new TinkerEffect(MobEffectCategory.HARMFUL, 0xA2935E, true));
@@ -75,22 +78,28 @@ public class TinkerEffects extends TinkerModule {
     POTIONS.register(TConstruct.getModEventBus());
   }
 
-  @SubscribeEvent
-  void commonSetup(FMLCommonSetupEvent event) {
-    event.enqueueWork(() -> {
-      brewing(experiencedPotion,  Potions.AWKWARD, Ingredient.of(TinkerWorld.congealedSlime.get(SlimeType.EARTH)));
-      brewing(ricochetPotion,     Potions.AWKWARD, Ingredient.of(TinkerWorld.congealedSlime.get(SlimeType.SKY)));
-      brewing(levitationPotion,   Potions.AWKWARD, Ingredient.of(TinkerWorld.congealedSlime.get(SlimeType.ICHOR)));
-      brewing(enderferencePotion, Potions.AWKWARD, Ingredient.of(TinkerWorld.congealedSlime.get(SlimeType.ENDER)));
-    });
+  public static void registerBrewingRecipes(RegisterBrewingRecipesEvent event) {
+    PotionBrewing.Builder builder = event.getBuilder();
+    brewing(builder, experiencedPotion, SlimeType.EARTH);
+    brewing(builder, ricochetPotion, SlimeType.SKY);
+    brewing(builder, levitationPotion, SlimeType.ICHOR);
+    brewing(builder, enderferencePotion, SlimeType.ENDER);
   }
 
-  /** Registers recipes for brewing, longer and stronger potions for the given object */
-  private static void brewing(EnumObject<PotionType,Potion> potion, net.minecraft.core.Holder<Potion> base, Ingredient ingredient) {
-    // TODO 1.21: re-register potion brewing through the new PotionBrewing bootstrap/builder path.
+  private static void brewing(PotionBrewing.Builder builder, EnumObject<PotionType,Potion> potions, SlimeType slime) {
+    Holder<Potion> normal = BuiltInRegistries.POTION.wrapAsHolder(potions.get(PotionType.NORMAL));
+    builder.addMix(Potions.AWKWARD, TinkerWorld.congealedSlime.get(slime).asItem(), normal);
+    Potion longer = potions.getOrNull(PotionType.LONG);
+    if (longer != null) {
+      builder.addMix(normal, Items.REDSTONE, BuiltInRegistries.POTION.wrapAsHolder(longer));
+    }
+    Potion strong = potions.getOrNull(PotionType.STRONG);
+    if (strong != null) {
+      builder.addMix(normal, Items.GLOWSTONE_DUST, BuiltInRegistries.POTION.wrapAsHolder(strong));
+    }
   }
 
-  /** Checks if the given entity can be hit considering enderman enderference */
+  /** Resolves a registered effect to its holder. */
   public static Holder<MobEffect> holder(RegistryObject<? extends MobEffect> effect) {
     return BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect.get());
   }

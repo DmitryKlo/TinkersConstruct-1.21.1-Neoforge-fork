@@ -6,9 +6,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.datafix.fixes.BannerPatternFormatFix;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import slimeknights.mantle.client.TooltipKey;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.mantle.data.loadable.record.SingletonLoader;
@@ -41,6 +43,7 @@ public enum BannerModule implements ModifierModule, DisplayNameModifierHook, Too
   public static final String KEY_COLOR = "color";
   /** Key for a pattern hash/name stored on banner pattern data. */
   public static final String KEY_PATTERN = "pattern";
+  private static final String KEY_TRANSLATION = "translation";
   /** Tooltip key saying hold shift for patterns */
   private static final Component HOLD_SHIFT = TConstruct.makeTranslation("modifier", "banner.hold_shift").withStyle(ChatFormatting.GRAY);
 
@@ -73,7 +76,12 @@ public enum BannerModule implements ModifierModule, DisplayNameModifierHook, Too
         for (int i = 0; i < patterns.size(); i++) {
           CompoundTag tag = patterns.getCompound(i);
           DyeColor dye = DyeColor.byId(tag.getInt(KEY_DYE));
-          tooltip.add(Component.literal(tag.getString(KEY_PATTERN) + "." + dye.getName()).withStyle(ChatFormatting.GRAY));
+          ResourceLocation pattern = getPattern(tag);
+          if (pattern != null) {
+            String key = tag.contains(KEY_TRANSLATION) ? tag.getString(KEY_TRANSLATION)
+              : "block." + pattern.getNamespace() + ".banner." + pattern.getPath();
+            tooltip.add(Component.translatable(key + "." + dye.getName()).withStyle(ChatFormatting.GRAY));
+          }
         }
       } else {
         tooltip.add(HOLD_SHIFT);
@@ -89,6 +97,26 @@ public enum BannerModule implements ModifierModule, DisplayNameModifierHook, Too
   /** Gets the key for the pattern list in NBT */
   public static ResourceLocation patternKey(ModifierId modifier) {
     return modifier.withSuffix("_patterns");
+  }
+
+  /** Old tools contain compact pattern hashes; new tools store the actual texture ID. */
+  @Nullable
+  public static ResourceLocation getPattern(CompoundTag tag) {
+    String id = tag.getString(KEY_PATTERN);
+    return ResourceLocation.tryParse(BannerPatternFormatFix.PATTERN_ID_MAP.getOrDefault(id, id));
+  }
+
+  public static void copyPatterns(ModDataNBT data, ModifierId id, DyeColor dye, BannerPatternLayers layers) {
+    ListTag patterns = new ListTag();
+    for (BannerPatternLayers.Layer layer : layers.layers()) {
+      var pattern = layer.pattern().value();
+      CompoundTag tag = new CompoundTag();
+      tag.putString("Pattern", pattern.assetId().toString());
+      tag.putString(KEY_TRANSLATION, pattern.translationKey());
+      tag.putInt("Color", layer.color().getId());
+      patterns.add(tag);
+    }
+    copyPatterns(data, id, dye, patterns);
   }
 
   /** Copies the given list of patterns from banner format to the tool's NBT */
@@ -113,6 +141,9 @@ public enum BannerModule implements ModifierModule, DisplayNameModifierHook, Too
       // copy the pattern as is
       String pattern = original.getString("Pattern");
       copy.putString(KEY_PATTERN, pattern);
+      if (original.contains(KEY_TRANSLATION)) {
+        copy.putString(KEY_TRANSLATION, original.getString(KEY_TRANSLATION));
+      }
       // convert the color from a dye color to an integer
       dye = DyeColor.byId(original.getInt("Color"));
       int color = Util.getColor(dye);

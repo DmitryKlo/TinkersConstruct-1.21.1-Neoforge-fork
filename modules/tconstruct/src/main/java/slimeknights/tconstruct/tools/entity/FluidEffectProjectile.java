@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.Setter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -348,7 +347,7 @@ public class FluidEffectProjectile extends Projectile implements ProjectileWithK
     }
     FluidStack fluid = getFluid();
     if (!fluid.isEmpty()) {
-      nbt.put(KEY_FLUID, fluid.save(RegistryAccess.EMPTY, new CompoundTag()));
+      nbt.put(KEY_FLUID, fluid.save(registryAccess(), new CompoundTag()));
     }
   }
 
@@ -363,6 +362,6 @@ public class FluidEffectProjectile extends Projectile implements ProjectileWithK
     } else {
       this.cannon = null;
     }
-    setFluid(FluidStack.parseOptional(RegistryAccess.EMPTY, nbt.getCompound(KEY_FLUID)));
+    setFluid(FluidStack.parseOptional(registryAccess(), nbt.getCompound(KEY_FLUID)));
   }
 }

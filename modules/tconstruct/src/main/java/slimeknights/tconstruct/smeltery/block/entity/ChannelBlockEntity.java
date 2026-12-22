@@ -373,7 +373,7 @@ public class ChannelBlockEntity extends MantleBlockEntity implements IFluidPacke
   protected void saveSynced(CompoundTag nbt) {
     super.saveSynced(nbt);
     nbt.putByteArray(TAG_IS_FLOWING, isFlowing);
-    nbt.put(TAG_TANK, tank.writeToNBT(level.registryAccess(), new CompoundTag()));
+    nbt.put(TAG_TANK, tank.writeToNBT(serializationRegistries(), new CompoundTag()));
   }
 
 	@Override

@@ -62,7 +62,6 @@ import slimeknights.tconstruct.library.modifiers.hook.armor.ProtectionModifierHo
 import slimeknights.tconstruct.library.modifiers.hook.mining.BreakSpeedContext;
 import slimeknights.tconstruct.library.modifiers.hook.ranged.ProjectileHitModifierHook;
 import slimeknights.tconstruct.library.modifiers.modules.armor.MobDisguiseModule;
-import slimeknights.tconstruct.library.modifiers.modules.technical.ArmorStatModule;
 import slimeknights.tconstruct.library.module.ModuleHook;
 import slimeknights.tconstruct.library.tools.capability.EntityModifierCapability;
 import slimeknights.tconstruct.library.tools.capability.PersistentDataCapability;
@@ -132,7 +131,7 @@ public class ToolEvents {
     }
 
     // next, add in armor haste
-    double armorMultiplier = player.getAttributeValue(BuiltInRegistries.ATTRIBUTE.wrapAsHolder(TinkerAttributes.MINING_SPEED_MULTIPLIER.get())) + ArmorStatModule.getStat(player, TinkerDataKeys.MINING_SPEED);
+    double armorMultiplier = player.getAttributeValue(BuiltInRegistries.ATTRIBUTE.wrapAsHolder(TinkerAttributes.MINING_SPEED_MULTIPLIER.get())) + TinkerDataCapability.getStat(player, TinkerDataKeys.MINING_SPEED);
     if (armorMultiplier >= 0) {
       event.setNewSpeed((float) (event.getNewSpeed() * armorMultiplier));
     }
@@ -300,7 +299,7 @@ public class ToolEvents {
       // run shulking global damage "boost", its a bit hardcoded Java wise to make it softcoded in JSON
       if (attacker.isCrouching()) {
         double crouchMultiplier = living.getAttributeValue(BuiltInRegistries.ATTRIBUTE.wrapAsHolder(TinkerAttributes.CROUCH_DAMAGE_MULTIPLIER.get()));
-        crouchMultiplier += ArmorStatModule.getStat(attacker, TinkerDataKeys.CROUCH_DAMAGE);
+        crouchMultiplier += TinkerDataCapability.getStat(living, TinkerDataKeys.CROUCH_DAMAGE);
         if (crouchMultiplier != 0) {
           originalDamage *= crouchMultiplier;
         }
@@ -444,20 +443,31 @@ public class ToolEvents {
     }
   }
 
-  /** Called the modifier hook when an entity's position changes */
+  private static final TinkerDataCapability.TinkerDataKey<BlockPos> LAST_BOOT_POS = TConstruct.createKey("last_boot_pos");
+
+  /** Only dispatch a step when a living entity crosses a block boundary with boots equipped. */
   @SubscribeEvent
   static void livingWalk(EntityTickEvent.Pre event) {
-    if (!(event.getEntity() instanceof LivingEntity living)) {
+    if (!(event.getEntity() instanceof LivingEntity living) || living.level().isClientSide) {
       return;
     }
-    // this event runs before vanilla updates prevBlockPos
+    ItemStack boots = living.getItemBySlot(EquipmentSlot.FEET);
+    if (living.isSpectator() || !living.isAlive() || !boots.is(TinkerTags.Items.BOOTS)) {
+      TinkerDataCapability.removeIfPresent(living, LAST_BOOT_POS);
+      return;
+    }
+    TinkerDataCapability.Holder data = TinkerDataCapability.getData(living);
+    if (data == null) {
+      return;
+    }
     BlockPos pos = living.blockPosition();
-    if (!living.isSpectator() && !living.level().isClientSide() && living.isAlive() && true) {
-      ItemStack boots = living.getItemBySlot(EquipmentSlot.FEET);
-      if (!boots.isEmpty() && boots.is(TinkerTags.Items.BOOTS)) {
+    BlockPos previous = data.get(LAST_BOOT_POS);
+    if (!pos.equals(previous)) {
+      data.put(LAST_BOOT_POS, pos);
+      if (previous != null) {
         ToolStack tool = ToolStack.from(boots);
         for (ModifierEntry entry : tool.getModifierList()) {
-          entry.getHook(ModifierHooks.BOOT_WALK).onWalk(tool, entry, living, pos, pos);
+          entry.getHook(ModifierHooks.BOOT_WALK).onWalk(tool, entry, living, previous, pos);
         }
       }
     }

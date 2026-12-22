@@ -241,7 +241,7 @@ public class PartSwapCastingRecipe extends AbstractMaterialCastingRecipe impleme
                   results.add(withMaterial(tool, output).copy());
                   // mark input as display so tooltip does not show useless stats
                   ItemStack input = withMaterial(tool, MaterialVariant.of(ToolBuildHandler.getRenderMaterial(0)));
-                  StackDataHelper.getOrCreateTag(input).putBoolean(TooltipUtil.KEY_DISPLAY, true);
+                  StackDataHelper.updateTag(input, data -> data.putBoolean(TooltipUtil.KEY_DISPLAY, true));
                   inputs.add(input);
                 }
               }

@@ -1,21 +1,31 @@
 package com.rainy.tconstrict;
 
+import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.JsonOps;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -34,6 +44,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ArmorItem;
@@ -49,7 +60,10 @@ import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -65,13 +79,17 @@ import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
+import net.minecraft.world.level.block.entity.BannerPatterns;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.entity.BrushableBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
@@ -82,7 +100,9 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.loot.LootModifierManager;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
@@ -91,14 +111,28 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import slimeknights.mantle.data.loadable.common.FluidStackLoadable;
+import slimeknights.mantle.fluid.transfer.EmptyFluidWithNBTTransfer;
+import slimeknights.mantle.fluid.transfer.FillFluidWithNBTTransfer;
 import slimeknights.mantle.fluid.transfer.FluidContainerTransferManager;
 import slimeknights.mantle.fluid.transfer.IFluidContainerTransfer;
 import slimeknights.mantle.fluid.transfer.IFluidContainerTransfer.TransferDirection;
 import slimeknights.mantle.fluid.transfer.IFluidContainerTransfer.TransferResult;
+import slimeknights.mantle.recipe.helper.FluidOutput;
+import slimeknights.mantle.recipe.helper.ItemOutput;
+import slimeknights.mantle.recipe.ingredient.FluidIngredient;
+import slimeknights.mantle.recipe.ingredient.compat.StrictNBTIngredient;
+import slimeknights.mantle.util.CraftingHelper;
+import slimeknights.mantle.util.StackDataHelper;
+import slimeknights.mantle.util.RetexturedHelper;
 import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.common.network.InventorySlotSyncPacket;
 import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator;
@@ -115,6 +149,11 @@ import slimeknights.tconstruct.gadgets.entity.shuriken.FlintShurikenEntity;
 import slimeknights.tconstruct.gadgets.entity.shuriken.QuartzShurikenEntity;
 import slimeknights.tconstruct.shared.TinkerMaterials;
 import slimeknights.tconstruct.library.tools.SlotType;
+import slimeknights.tconstruct.library.modifiers.hook.armor.ProtectionModifierHook;
+import slimeknights.tconstruct.library.modifiers.fluid.EffectLevel;
+import slimeknights.tconstruct.library.modifiers.fluid.FluidMobEffect;
+import slimeknights.tconstruct.library.modifiers.fluid.TimeAction;
+import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability;
 import slimeknights.tconstruct.library.tools.capability.fluid.ToolTankHelper;
 import slimeknights.tconstruct.library.tools.capability.inventory.InventoryModule;
 import slimeknights.tconstruct.library.materials.IMaterialRegistry;
@@ -140,12 +179,22 @@ import slimeknights.tconstruct.library.tools.nbt.MaterialNBT;
 import slimeknights.tconstruct.library.tools.nbt.ToolStack;
 import slimeknights.tconstruct.library.tools.stat.ToolStats;
 import slimeknights.tconstruct.library.recipe.TinkerRecipeTypes;
+import slimeknights.tconstruct.library.recipe.tinkerstation.ITinkerStationRecipe;
 import slimeknights.tconstruct.library.recipe.FluidValues;
 import slimeknights.tconstruct.library.recipe.alloying.AlloyRecipe;
+import slimeknights.tconstruct.library.recipe.casting.CastingRecipeLookup;
+import slimeknights.tconstruct.library.recipe.casting.material.MaterialCastingLookup;
+import slimeknights.tconstruct.library.recipe.casting.material.MaterialFluidRecipe;
 import slimeknights.tconstruct.library.TinkerItemDisplays;
 import slimeknights.tconstruct.library.recipe.fuel.MeltingFuel;
 import slimeknights.tconstruct.library.recipe.fuel.MeltingFuelLookup;
+import slimeknights.tconstruct.library.recipe.ingredient.NoContainerIngredient;
+import slimeknights.tconstruct.library.recipe.material.MaterialRecipe;
+import slimeknights.tconstruct.library.recipe.material.MaterialRecipeCache;
 import slimeknights.tconstruct.library.recipe.melting.IMeltingRecipe;
+import slimeknights.tconstruct.library.recipe.melting.MaterialMeltingRecipe;
+import slimeknights.tconstruct.library.recipe.melting.MeltingRecipeLookup;
+import slimeknights.tconstruct.library.recipe.modifiers.ModifierRecipeLookup;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierId;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
@@ -157,6 +206,7 @@ import slimeknights.tconstruct.library.modifiers.hook.interaction.InteractionSou
 import slimeknights.tconstruct.library.modifiers.modules.build.RarityModule;
 import slimeknights.tconstruct.library.modifiers.modules.capacity.OverslimeModule;
 import slimeknights.tconstruct.library.tools.part.IMaterialItem;
+import slimeknights.tconstruct.library.tools.part.IToolPart;
 import slimeknights.tconstruct.smeltery.TinkerSmeltery;
 import slimeknights.tconstruct.smeltery.block.entity.module.FuelModule.FuelInfo;
 import slimeknights.tconstruct.smeltery.block.FaucetBlock;
@@ -165,11 +215,20 @@ import slimeknights.tconstruct.smeltery.block.component.SearedTankBlock;
 import slimeknights.tconstruct.smeltery.block.component.SearedTankBlock.TankType;
 import slimeknights.tconstruct.smeltery.block.controller.ControllerBlock;
 import slimeknights.tconstruct.smeltery.block.entity.CastingBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.CastingTankBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.ChannelBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.FaucetBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.HeaterBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.ITankBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.ProxyTankBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.component.DuctBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.controller.AlloyerBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.inventory.DuctItemHandler;
 import slimeknights.tconstruct.smeltery.block.entity.component.DrainBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.controller.FoundryBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.controller.HeatingStructureBlockEntity;
+import slimeknights.tconstruct.smeltery.block.entity.scripted.ScriptedFurnaceDefinition;
+import slimeknights.tconstruct.smeltery.block.entity.scripted.ScriptedHeatingStructureMultiblock.ScriptedStructureData;
 import slimeknights.tconstruct.smeltery.block.entity.controller.MelterBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.controller.SmelteryBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.FluidCannonBlockEntity;
@@ -188,6 +247,7 @@ import slimeknights.tconstruct.smeltery.network.SmelteryFluidClickedPacket;
 import slimeknights.tconstruct.smeltery.network.SmelteryTankUpdatePacket;
 import slimeknights.tconstruct.smeltery.network.StructureErrorPositionPacket;
 import slimeknights.tconstruct.tables.TinkerTables;
+import slimeknights.tconstruct.tables.block.entity.inventory.TinkerStationContainerWrapper;
 import slimeknights.tconstruct.tables.block.entity.chest.CastChestBlockEntity;
 import slimeknights.tconstruct.tables.block.entity.chest.PartChestBlockEntity;
 import slimeknights.tconstruct.tables.block.entity.chest.TinkersChestBlockEntity;
@@ -208,6 +268,7 @@ import slimeknights.tconstruct.tools.TinkerModifiers;
 import slimeknights.tconstruct.tools.TinkerToolActions;
 import slimeknights.tconstruct.tools.TinkerTools;
 import slimeknights.tconstruct.tools.modules.AutosmeltModule;
+import slimeknights.tconstruct.tools.modules.cosmetic.BannerModule;
 import slimeknights.tconstruct.tools.modules.SmeltingModule;
 import slimeknights.tconstruct.tools.data.material.MaterialIds;
 import slimeknights.tconstruct.tools.data.ModifierIds;
@@ -224,6 +285,7 @@ import slimeknights.tconstruct.tools.network.PushBlockRowPacket;
 import slimeknights.tconstruct.tools.network.TinkerControlPacket;
 import slimeknights.tconstruct.tools.network.ToolContainerFluidUpdatePacket;
 import slimeknights.tconstruct.tools.recipe.ModifierSortingRecipe;
+import slimeknights.tconstruct.library.utils.HarvestTiers;
 import slimeknights.tconstruct.shared.TinkerCommons;
 import slimeknights.tconstruct.shared.TinkerEffects;
 import slimeknights.tconstruct.shared.item.TinkerBookItem;
@@ -231,6 +293,7 @@ import slimeknights.tconstruct.shared.block.SlimeType;
 import slimeknights.tconstruct.world.TinkerStructures;
 import slimeknights.tconstruct.world.TinkerWorld;
 import slimeknights.tconstruct.world.TinkerHeadType;
+import slimeknights.tconstruct.world.block.DirtType;
 import slimeknights.tconstruct.world.block.FoliageType;
 import slimeknights.tconstruct.world.block.SlimeVineBlock;
 import slimeknights.tconstruct.world.block.SlimeVineBlock.VineStage;
@@ -242,11 +305,133 @@ import javax.annotation.Nullable;
 import java.lang.reflect.Field;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 @PrefixGameTestTemplate(false)
 @SuppressWarnings("removal")
 public final class TConstrictGameTests {
     private TConstrictGameTests() {}
+
+    /** Run server-side actions without faking a login on a connection with no mod handshake. */
+    private static ServerPlayer serverPlayer(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "tconstruct-test"), false);
+        var player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+        new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void craftingStationRespectsGridOffsetAndInventoryCapacity(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlockAndUpdate(pos, TinkerTables.craftingStation.get().defaultBlockState());
+        var station = (CraftingStationBlockEntity) level.getBlockEntity(pos);
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var inventory = player.getInventory();
+        var menu = new CraftingStationContainerMenu(1, inventory, station);
+        station.setItem(8, new ItemStack(Items.OAK_LOG, 2));
+        helper.assertTrue(menu.getSlot(9).getItem().is(Items.OAK_PLANKS), "Bottom right log must produce planks");
+        for (int i = 0; i < 36; i++) {
+            inventory.setItem(i, new ItemStack(Items.STONE, 64));
+        }
+        helper.assertTrue(menu.quickMoveStack(player, 9).isEmpty() && station.getItem(8).getCount() == 2,
+            "Full inventory must not consume a log");
+        inventory.setItem(0, new ItemStack(Items.OAK_PLANKS, 61));
+        helper.assertTrue(menu.quickMoveStack(player, 9).isEmpty() && station.getItem(8).getCount() == 2 && inventory.getItem(0).getCount() == 61,
+            "Insufficient room must not partially craft");
+        inventory.setItem(0, new ItemStack(Items.OAK_PLANKS, 60));
+        helper.assertTrue(menu.quickMoveStack(player, 9).getCount() == 4 && inventory.getItem(0).getCount() == 64 && station.getItem(8).getCount() == 1,
+            "Take one input from the actual occupied slot and transfer exactly four planks");
+        for (int i : new int[]{4, 5, 7, 8}) {
+            station.setItem(i, new ItemStack(Items.OAK_PLANKS));
+        }
+        inventory.setItem(0, ItemStack.EMPTY);
+        helper.assertTrue(menu.quickMoveStack(player, 9).is(Items.CRAFTING_TABLE) && station.isEmpty(),
+            "A shifted two by two recipe must consume all four planks");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void stationEquipmentSlotsMatchPlayerInventory(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var inventory = player.getInventory();
+        var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        for (var block : List.of(TinkerTables.tinkersAnvil.get(), TinkerTables.tinkerStation.get(), TinkerTables.modifierWorktable.get())) {
+            level.setBlockAndUpdate(pos, block.defaultBlockState());
+            var menu = ((net.minecraft.world.MenuProvider)level.getBlockEntity(pos)).createMenu(1, inventory, player);
+            var playerSlots = menu.slots.stream().filter(slot -> slot.container == inventory).toList();
+            helper.assertTrue(playerSlots.size() == 41 && playerSlots.stream().map(Slot::getSlotIndex).distinct().count() == 41,
+                "Each player inventory index must occur exactly once: " + block);
+            if (menu instanceof TinkerStationContainerMenu station) {
+                var transfer = station.getPlayerInventorySlots();
+                helper.assertTrue(transfer.size() == 36 && transfer.stream().allMatch(slot -> slot.container == inventory && slot.getSlotIndex() < 36),
+                    "JEI transfer may only use the main inventory and hotbar");
+            }
+            for (int i = 0; i < 4; i++) {
+                var armor = playerSlots.get(i);
+                helper.assertTrue(armor.getSlotIndex() == 39 - i && armor.x == 152 && armor.y + 16 <= playerSlots.get(5).y,
+                    "Armor row overlaps the player inventory: " + i);
+            }
+            var helmet = playerSlots.getFirst();
+            var stack = new ItemStack(Items.IRON_HELMET);
+            stack.enchant(enchantments.getOrThrow(Enchantments.VANISHING_CURSE), 1);
+            helmet.set(stack);
+            helper.assertTrue(helmet.mayPickup(player), "Vanishing does not prevent changing armor");
+            stack.enchant(enchantments.getOrThrow(Enchantments.BINDING_CURSE), 1);
+            helper.assertTrue(!helmet.mayPickup(player), "Binding must prevent changing equipped armor");
+            helmet.set(ItemStack.EMPTY);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void shieldBannerPreservesComponentPatternsAndColors(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlockAndUpdate(pos, TinkerTables.tinkersAnvil.get().defaultBlockState());
+        var anvil = (TinkerStationBlockEntity) level.getBlockEntity(pos);
+        var shield = ToolBuildHandler.buildItemFromMaterials(TinkerTools.plateShield.get(),
+            MaterialNBT.builder().add(MaterialIds.wood).add(MaterialIds.iron).build());
+        var banner = new ItemStack(Items.RED_BANNER);
+        var registry = level.registryAccess().registryOrThrow(Registries.BANNER_PATTERN);
+        banner.set(DataComponents.BANNER_PATTERNS, new BannerPatternLayers.Builder()
+            .add(registry.getHolderOrThrow(BannerPatterns.CROSS), DyeColor.BLUE)
+            .add(registry.getHolderOrThrow(BannerPatterns.CIRCLE_MIDDLE), DyeColor.WHITE).build());
+        anvil.setItem(TinkerStationBlockEntity.TINKER_SLOT, shield);
+        anvil.setItem(TinkerStationBlockEntity.INPUT_SLOT, banner);
+        var result = anvil.getCraftingResult().getResult();
+        helper.assertTrue(result.is(TinkerTools.plateShield.get()), "Banner must apply to plate shield");
+        var key = BannerModule.patternKey(new ModifierId(TinkerModifiers.banner.getId()));
+        var patterns = ToolStack.from(result).getPersistentData().getList(key, CompoundTag.TAG_COMPOUND);
+        helper.assertTrue(patterns.size() == 3 && BannerModule.getPattern(patterns.getCompound(0)).getPath().equals("base")
+            && BannerModule.getPattern(patterns.getCompound(1)).equals(registry.getOrThrow(BannerPatterns.CROSS).assetId())
+            && BannerModule.getPattern(patterns.getCompound(2)).equals(registry.getOrThrow(BannerPatterns.CIRCLE_MIDDLE).assetId())
+            && patterns.getCompound(1).getInt(BannerModule.KEY_DYE) == DyeColor.BLUE.getId()
+            && patterns.getCompound(2).getInt(BannerModule.KEY_DYE) == DyeColor.WHITE.getId(),
+            "Shield must keep both colored layers and the base: " + patterns);
+        helper.assertTrue(!ToolStack.from(shield).getPersistentData().contains(key), "Preview must not modify the input shield");
+        var legacy = new CompoundTag();
+        legacy.putString(BannerModule.KEY_PATTERN, "cr");
+        helper.assertTrue(ResourceLocation.withDefaultNamespace("cross").equals(BannerModule.getPattern(legacy)),
+            "Legacy tool must resolve the short cross pattern ID");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void neoForgeCommonSlimeBallTagIncludesAllVariants(GameTestHelper helper) {
+        helper.assertTrue(slimeknights.tconstruct.library.utils.Util.isNeo()
+            && !slimeknights.tconstruct.library.utils.Util.isForge(), "Expected NeoForge loader");
+        TinkerCommons.slimeball.forEach((type, item) ->
+            helper.assertTrue(item.getDefaultInstance().is(Tags.Items.SLIME_BALLS), "Missing common slime ball: " + type));
+        helper.succeed();
+    }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
     public static void allFullMetalBlocksAreBeaconBases(GameTestHelper helper) {
@@ -291,6 +476,71 @@ public final class TConstrictGameTests {
         helper.assertTrue(solid.getRate() > 0, "Solid fallback fuel must heat melting slots");
 
         helper.assertTrue(MeltingFuelLookup.findFuel(Fluids.WATER) == null, "Water must not be accepted as smeltery fuel");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void stationCraftingKeepsTextureAcrossNetwork(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var holder = level.getRecipeManager().byKey(ResourceLocation.parse("tconstruct:tables/tinker_station")).orElseThrow();
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            RecipeHolder.STREAM_CODEC.encode(buffer, holder);
+            var synced = RecipeHolder.STREAM_CODEC.decode(buffer);
+            helper.assertTrue(buffer.readableBytes() == 0, "Retextured recipe packet has trailing data");
+            for (var recipe : List.of((CraftingRecipe) holder.value(), (CraftingRecipe) synced.value())) {
+                for (var lastPlank : List.of(Blocks.SPRUCE_PLANKS, Blocks.BIRCH_PLANKS)) {
+                    var pattern = new ItemStack(TinkerTables.pattern.get());
+                    var plank = new ItemStack(Blocks.SPRUCE_PLANKS);
+                    var input = CraftingInput.of(3, 3, List.of(pattern, pattern, pattern,
+                        plank, ItemStack.EMPTY, plank, plank, ItemStack.EMPTY, new ItemStack(lastPlank)));
+                    helper.assertTrue(recipe.matches(input, level), "Retextured recipe rejected planks");
+                    var result = recipe.assemble(input, level.registryAccess());
+                    var expected = lastPlank == Blocks.SPRUCE_PLANKS ? Blocks.SPRUCE_PLANKS : Blocks.AIR;
+                    helper.assertTrue(result.is(TinkerTables.tinkerStation.asItem()) && RetexturedHelper.getTexture(result) == expected,
+                        "Retextured recipe lost its source or leaked it across crafts");
+                }
+            }
+        } finally {
+            buffer.release();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void netheritePriceSurvivesRecipeSync(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        int price = slimeknights.tconstruct.common.config.Config.COMMON.cheaperNetheriteAlloy.get() ? 20 : 40;
+        ResourceLocation id = ResourceLocation.parse("tconstruct:smeltery/alloys/molten_netherite");
+        var holder = level.getRecipeManager().byKey(id).orElseThrow();
+        AlloyRecipe original = (AlloyRecipe) holder.value();
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            RecipeHolder.STREAM_CODEC.encode(buffer, holder);
+            AlloyRecipe synced = (AlloyRecipe) RecipeHolder.STREAM_CODEC.decode(buffer).value();
+            helper.assertTrue(id.equals(original.getId()) && id.equals(synced.getId()), "Alloy recipe lost its holder ID");
+            helper.assertTrue(buffer.readableBytes() == 0, "Netherite recipe packet has trailing data");
+            int index = 0;
+            for (var recipe : List.of(original, synced)) {
+                BlockPos pos = helper.absolutePos(new BlockPos(1 + index++, 1, 1));
+                level.setBlock(pos, TinkerSmeltery.smelteryController.get().defaultBlockState(), Block.UPDATE_ALL);
+                var tank = ((SmelteryBlockEntity) level.getBlockEntity(pos)).getTank();
+                tank.setCapacity(1000);
+                SmelteryAlloyTank alloy = new SmelteryAlloyTank(tank);
+                alloy.setTemperature(recipe.getTemperature());
+                tank.fill(new FluidStack(TinkerFluids.moltenDebris.get(), 40), FluidAction.EXECUTE);
+                tank.fill(new FluidStack(TinkerFluids.moltenGold.get(), price - 1), FluidAction.EXECUTE);
+                helper.assertTrue(!recipe.canPerform(alloy), "Netherite allowed below gold price " + price);
+                tank.fill(new FluidStack(TinkerFluids.moltenGold.get(), 1), FluidAction.EXECUTE);
+                helper.assertTrue(recipe.canPerform(alloy), "Netherite rejected at gold price " + price);
+                recipe.performRecipe(alloy);
+                FluidStack result = tank.getFluidInTank(0);
+                helper.assertTrue(result.is(TinkerFluids.moltenNetherite.get()) && result.getAmount() == 10,
+                    "Netherite expected 10 mB, got " + result);
+            }
+        } finally {
+            buffer.release();
+        }
         helper.succeed();
     }
 
@@ -427,7 +677,8 @@ public final class TConstrictGameTests {
             new ItemStack(Items.COPPER_INGOT), new ItemStack(Items.RAW_COPPER),
             new ItemStack(Items.COPPER_ORE), new ItemStack(Items.DEEPSLATE_COPPER_ORE),
             new ItemStack(Items.DIAMOND), new ItemStack(Items.EMERALD),
-            new ItemStack(Items.QUARTZ), new ItemStack(Items.CLAY_BALL),
+            new ItemStack(Items.QUARTZ), new ItemStack(Items.QUARTZ_BLOCK),
+            new ItemStack(Items.AMETHYST_SHARD), new ItemStack(Items.AMETHYST_BLOCK), new ItemStack(Items.CLAY_BALL),
             new ItemStack(Items.OBSIDIAN), new ItemStack(Items.SAND)
         };
 
@@ -440,12 +691,30 @@ public final class TConstrictGameTests {
             inventory.setStackInSlot(0, ItemStack.EMPTY);
         }
 
-        long populatedRecipes = level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.MELTING.get()).stream()
-            .filter(holder -> holder.value().getIngredients().stream()
-                .anyMatch(ingredient -> ingredient.getItems().length > 0))
-            .count();
-        helper.assertTrue(populatedRecipes >= 300,
-            "The general melting data set must retain hundreds of recipes with populated ingredients; count=" + populatedRecipes);
+        for (String gem : List.of("quartz", "amethyst")) {
+            var id = ResourceLocation.parse("tconstruct:smeltery/casting/" + gem + "/block");
+            var basin = level.getRecipeManager().byKey(id).orElseThrow().value();
+            helper.assertTrue(basin.getResultItem(level.registryAccess()).is(gem.equals("quartz") ? Items.QUARTZ_BLOCK : Items.AMETHYST_BLOCK),
+                "Missing casting result for " + id);
+        }
+        inventory.setStackInSlot(0, new ItemStack(Items.BARRIER));
+        helper.assertTrue(inventory.getRequiredTime(0) == 0, "Empty compatibility tags must not melt a barrier");
+        int direct = 0, dynamic = 0;
+        for (var holder : level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.MELTING.get())) {
+            if (!holder.id().getNamespace().equals("tconstruct")) continue;
+            if (holder.value() instanceof MaterialMeltingRecipe material) {
+                if (material.getRecipes(level.registryAccess()).stream().anyMatch(recipe ->
+                        recipe.getIngredients().stream().anyMatch(ingredient -> !ingredient.hasNoItems()))) {
+                    dynamic++;
+                }
+            } else {
+                helper.assertTrue(holder.value().getIngredients().stream().anyMatch(ingredient -> !ingredient.hasNoItems()),
+                    "No usable input for " + holder.id());
+                direct++;
+            }
+        }
+        helper.assertTrue(direct >= 298 && dynamic > 0 && direct + dynamic >= 300,
+            "Expected populated direct and material melting recipes; direct=" + direct + ", dynamic=" + dynamic);
         helper.succeed();
     }
 
@@ -513,12 +782,438 @@ public final class TConstrictGameTests {
         root.put("items", items);
         root.putByte("size", (byte)3);
 
-        inventory.readFromTag(root);
+        inventory.readFromTag(root, level.registryAccess(), true);
         helper.assertTrue(inventory.getStackInSlot(0).isEmpty(),
             "Progress-only melting slot tags without an item id must be ignored instead of parsed as ItemStacks");
         helper.assertTrue(inventory.getCurrentTime(0) == 0 && inventory.getRequiredTime(0) == 0 && inventory.getRequiredTemp(0) == 0,
             "Ignoring a progress-only melting slot tag must clear stale melting progress; time=" + inventory.getCurrentTime(0)
                 + ", required=" + inventory.getRequiredTime(0) + ", temp=" + inventory.getRequiredTemp(0));
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void experiencedHasOneBaselineForKillsAndMining(GameTestHelper helper) {
+        var player = serverPlayer(helper);
+        var level = helper.getLevel();
+        var victim = helper.makeMockPlayer(GameType.SURVIVAL);
+        var pos = helper.absolutePos(new BlockPos(1, 4, 1));
+        for (int tier : List.of(0, 2)) {
+            var tool = ToolStack.from(buildIronPickaxe());
+            if (tier > 0) {
+                tool.addModifier(ModifierIds.experienced, tier);
+            }
+            player.setItemInHand(InteractionHand.MAIN_HAND, tool.createStack());
+            int expected = 1 + tier / 2;
+            var drops = new LivingExperienceDropEvent(victim, player, 10);
+            NeoForge.EVENT_BUS.post(drops);
+            helper.assertTrue(drops.getDroppedExperience() == 10 * expected,
+                "Experience for a kill with Experienced " + tier + " was " + drops.getDroppedExperience());
+            level.setBlock(pos, Blocks.SCULK.defaultBlockState(), Block.UPDATE_ALL);
+            // TConstruct cancels vanilla breaking after doing its own harvest.
+            player.gameMode.destroyBlock(pos);
+            helper.assertTrue(level.getBlockState(pos).isAir(), "Could not mine test sculk");
+            int xp = 0;
+            for (var orb : level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class, new AABB(pos).inflate(1.25))) {
+                var tag = new CompoundTag();
+                orb.saveWithoutId(tag);
+                xp += orb.getValue() * tag.getInt("Count");
+                orb.discard();
+            }
+            helper.assertTrue(xp == expected, "Experience for sculk with Experienced " + tier + " was " + xp);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void armorDataFollowsEquipAndUnequip(GameTestHelper helper) {
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var other = helper.makeMockPlayer(GameType.SURVIVAL);
+        var data = TinkerDataCapability.getData(player);
+        helper.assertTrue(data != null && data != TinkerDataCapability.getData(other), "Each player needs independent modifier data");
+        helper.assertTrue(Math.abs(ProtectionModifierHook.getProtectionCap(player) - 20.0) < 0.001,
+            "Fresh equipment must have a vanilla protection cap");
+        var tool = ToolStack.from(ToolBuildHandler.buildItemFromMaterials(TinkerTools.travelersGear.get(ArmorItem.Type.BOOTS),
+            MaterialNBT.builder().add(MaterialIds.iron).add(MaterialIds.leather).build()));
+        tool.addModifier(ModifierIds.mithridatism, 1);
+        var boots = tool.createStack();
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        NeoForge.EVENT_BUS.post(new LivingEquipmentChangeEvent(player, EquipmentSlot.FEET, ItemStack.EMPTY, boots));
+        var poison = new FluidMobEffect(MobEffects.POISON, 40, 1);
+        var amount = new EffectLevel(1, 1);
+        helper.assertTrue(poison.apply(player, amount, TimeAction.SET, FluidAction.SIMULATE) == 0
+            && poison.apply(player, amount, TimeAction.SET, FluidAction.EXECUTE) == 0, "Immune targets must not consume fluid");
+        helper.assertTrue(!player.addEffect(new MobEffectInstance(MobEffects.POISON, 40))
+            && player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40))
+            && other.addEffect(new MobEffectInstance(MobEffects.POISON, 40)),
+            "Mithridatism should protect only its wearer from poison");
+        player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+        NeoForge.EVENT_BUS.post(new LivingEquipmentChangeEvent(player, EquipmentSlot.FEET, boots, ItemStack.EMPTY));
+        helper.assertTrue(poison.apply(player, amount, TimeAction.SET, FluidAction.SIMULATE) == 1 && !player.hasEffect(MobEffects.POISON)
+            && poison.apply(player, amount, TimeAction.SET, FluidAction.EXECUTE) == 1 && player.hasEffect(MobEffects.POISON),
+            "Poison immunity leaked after unequipping");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 60)
+    public static void lightspeedOnlyTriggersOnActualSteps(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var tool = ToolStack.from(ToolBuildHandler.buildItemFromMaterials(TinkerTools.travelersGear.get(ArmorItem.Type.BOOTS),
+            MaterialNBT.builder().add(MaterialIds.iron).add(MaterialIds.leather).build()));
+        tool.addModifier(ModifierIds.lightspeed, 1);
+        var boots = tool.createStack();
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        var pos = helper.absolutePos(new BlockPos(1, 3, 1));
+        level.setBlock(pos.below(), Blocks.GLOWSTONE.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(pos.east().below(), Blocks.GLOWSTONE.defaultBlockState(), Block.UPDATE_ALL);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setOnGround(true);
+        helper.runAfterDelay(16, () -> {
+            var bus = NeoForge.EVENT_BUS;
+            double unboosted = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+            bus.post(new EntityTickEvent.Pre(player));
+            helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) == unboosted, "Standing still counted as a step");
+            player.setPos(player.getX() + 1, player.getY(), player.getZ());
+            bus.post(new EntityTickEvent.Pre(player));
+            double boosted = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+            helper.assertTrue(boosted > unboosted, "No lightspeed boost after a real step in block light");
+            int damage = ToolStack.from(boots).getDamage();
+            for (int tick = 0; tick < 1000; tick++) {
+                bus.post(new EntityTickEvent.Pre(player));
+            }
+            helper.assertTrue(ToolStack.from(boots).getDamage() == damage && player.getAttributeValue(Attributes.MOVEMENT_SPEED) == boosted,
+                "Stationary boots were charged for extra steps");
+            player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+            bus.post(new LivingEquipmentChangeEvent(player, EquipmentSlot.FEET, boots, ItemStack.EMPTY));
+            helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) == unboosted, "Lightspeed leaked after unequip");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void strictIngredientKeepsComponentsAndLegacyData(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var registries = level.registryAccess();
+        var sword = new ItemStack(Items.IRON_SWORD);
+        sword.enchant(registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 3);
+        var other = sword.copy();
+        StackDataHelper.updateTag(sword, tag -> tag.putString("source", "old"));
+        var expected = sword.copy();
+        var ingredient = new StrictNBTIngredient(sword).asIngredient();
+        StackDataHelper.updateTag(sword, tag -> tag.putString("source", "new"));
+        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var encoded = Ingredient.CODEC.encodeStart(ops, ingredient).getOrThrow();
+        var decoded = Ingredient.CODEC.parse(ops, encoded).getOrThrow();
+        for (var test : List.of(ingredient, decoded, roundTrip(level, Ingredient.CONTENTS_STREAM_CODEC, decoded))) {
+            helper.assertTrue(test.test(expected) && !test.test(sword) && !test.test(other)
+                && !test.test(new ItemStack(Items.IRON_SWORD)), "Lost strict component comparison: " + encoded);
+        }
+        var legacy = slimeknights.mantle.recipe.data.NBTNameIngredient.from(
+            BuiltInRegistries.ITEM.getKey(Items.IRON_SWORD), StackDataHelper.getTag(expected)).toJson();
+        var fromName = Ingredient.CODEC.parse(ops, legacy).getOrThrow();
+        var named = new ItemStack(Items.IRON_SWORD);
+        StackDataHelper.updateTag(named, tag -> tag.putString("source", "old"));
+        helper.assertTrue(fromName.test(named) && !fromName.test(expected) && !fromName.test(new ItemStack(Items.IRON_SWORD)),
+            "Name-based ingredient must preserve the NBT and reject extra components");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void legacyTagConditionsRetainTheirArguments(GameTestHelper helper) {
+        for (var element : JsonParser.parseString("""
+            [
+              {"type":"tconstruct:tag_not_empty","registry":"minecraft:item","tag":"minecraft:logs"},
+              {"type":"tconstruct:tag_intersection_present","registry":"minecraft:item","tags":["minecraft:logs","minecraft:oak_logs"]},
+              {"type":"tconstruct:tag_difference_present","registry":"minecraft:item","base":"minecraft:logs","subtracted":["minecraft:oak_logs"]}
+            ]
+            """).getAsJsonArray()) {
+            var decoded = CraftingHelper.getCondition(element.getAsJsonObject());
+            helper.assertTrue(CraftingHelper.serialize(decoded).equals(element), "Condition lost its arguments: " + element);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void portableStorageKeepsRegistryComponents(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var registries = level.registryAccess();
+        var sword = new ItemStack(Items.IRON_SWORD);
+        sword.enchant(registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 3);
+        var fluid = new FluidStack(Fluids.WATER, 500);
+        fluid.set(DataComponents.ENCHANTMENTS, sword.get(DataComponents.ENCHANTMENTS));
+        for (int scale : List.of(1, 2)) {
+            var tanks = new ItemStack(TinkerSmeltery.searedTank.get(TankType.FUEL_TANK), scale);
+            TankItem.setTank(tanks, fluid);
+            var loaded = TankItem.getTank(tanks.copy(), scale).getFluid();
+            helper.assertTrue(loaded.getAmount() == 500 && FluidStack.isSameFluidSameComponents(loaded, fluid),
+                "Portable tank lost a registry-backed fluid component at scale " + scale);
+        }
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        var block = TinkerTables.tinkersChest.get();
+        var state = block.defaultBlockState();
+        var source = new TinkersChestBlockEntity(pos, state);
+        helper.assertTrue(source.getItemHandler().insertItem(42, sword, false).isEmpty(), "Chest rejected test sword");
+        var picked = new ItemStack(block);
+        StackDataHelper.updateTag(picked, tag -> tag.put("TinkerData", source.saveWithoutMetadata(registries)));
+        level.setBlock(pos, state, Block.UPDATE_ALL);
+        block.setPlacedBy(level, pos, state, null, picked);
+        var placed = (TinkersChestBlockEntity) level.getBlockEntity(pos);
+        helper.assertTrue(placed != null && ItemStack.matches(sword, placed.getItemHandler().getStackInSlot(42)),
+            "Placement lost the stored sword's enchantments");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void bottleTransfersPreserveCustomDataAndPotionContents(GameTestHelper helper) {
+        var transfers = FluidContainerTransferManager.INSTANCE;
+        var tank = new FluidTank(1000);
+        var input = new ItemStack(Items.POTION);
+        var contents = new PotionContents(Optional.of(Potions.HEALING), Optional.of(0x712abc),
+            List.of(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 134, 1)));
+        input.set(DataComponents.POTION_CONTENTS, contents);
+        StackDataHelper.updateTag(input, tag -> tag.putString("batch", "A"));
+        var empty = transfers.getTransfer(input, FluidStack.EMPTY);
+        helper.assertTrue(empty != null, "Missing empty-potion transfer");
+        var bottle = empty.transfer(input, FluidStack.EMPTY, tank, TransferDirection.EMPTY_ITEM);
+        helper.assertTrue(bottle != null && bottle.stack().is(Items.GLASS_BOTTLE)
+            && tank.getFluid().is(TinkerFluids.potion.get()), "Emptying did not produce potion fluid");
+        var recipe = FluidStackLoadable.REQUIRED_STACK_NBT;
+        var restored = recipe.convert(recipe.serialize(tank.getFluid()), "fluid");
+        helper.assertTrue(FluidStack.isSameFluidSameComponents(restored, tank.getFluid()),
+            "Fluid recipe changed data from " + tank.getFluid().getComponentsPatch() + " to " + restored.getComponentsPatch());
+        tank.setFluid(restored);
+        var fill = transfers.getTransfer(bottle.stack(), tank.getFluid());
+        helper.assertTrue(fill != null, "Missing fill-potion transfer");
+        var filled = fill.transfer(bottle.stack(), tank.getFluid(), tank, TransferDirection.FILL_ITEM);
+        helper.assertTrue(filled != null && ItemStack.matches(filled.stack(), input) && tank.isEmpty(),
+            "Bottle round trip lost potion type, color, effect or custom data");
+
+        tank.setFluid(new FluidStack(Fluids.WATER, 1000));
+        var water = transfers.getTransfer(bottle.stack(), tank.getFluid());
+        helper.assertTrue(water != null, "Missing water bottle transfer");
+        var waterBottle = water.transfer(bottle.stack(), tank.getFluid(), tank, TransferDirection.AUTO);
+        helper.assertTrue(waterBottle != null && waterBottle.stack().getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER),
+            "Legacy water bottle output was not converted to potion contents");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void genericTransferDoesNotLeakDataBetweenContainers(GameTestHelper helper) {
+        var tank = new FluidTank(250);
+        var drain = new EmptyFluidWithNBTTransfer(Ingredient.of(Items.HONEY_BOTTLE),
+            ItemOutput.fromItem(Items.GLASS_BOTTLE), FluidOutput.fromFluid(Fluids.WATER, 250));
+        var fill = new FillFluidWithNBTTransfer(Ingredient.of(Items.GLASS_BOTTLE),
+            ItemOutput.fromItem(Items.HONEY_BOTTLE), FluidIngredient.of(Fluids.WATER, 250));
+        for (boolean tagged : List.of(true, false)) {
+            var stack = new ItemStack(Items.HONEY_BOTTLE);
+            if (tagged) {
+                StackDataHelper.updateTag(stack, tag -> tag.putString("batch", "B"));
+            }
+            var empty = drain.transfer(stack, FluidStack.EMPTY, tank, TransferDirection.AUTO);
+            helper.assertTrue(empty != null && tank.getFluidAmount() == 250, "Missing fluid");
+            var fixed = FluidStackLoadable.fixedSizeNBT(250);
+            var loaded = fixed.convert(fixed.serialize(tank.getFluid()), "fluid");
+            helper.assertTrue(loaded.getAmount() == 250 && FluidStack.isSameFluidSameComponents(tank.getFluid(), loaded),
+                "Fixed-size transfer lost amount or NBT");
+            var result = fill.transfer(empty.stack(), tank.getFluid(), tank, TransferDirection.AUTO);
+            helper.assertTrue(result != null && ItemStack.matches(stack, result.stack()) && tank.isEmpty(),
+                "Generic transfer lost custom data or leaked it into the next output");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void detachedMachinesKeepContentsAndClearStaleCaches(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        var heater = new HeaterBlockEntity(pos, TinkerSmeltery.searedHeater.get().defaultBlockState());
+        heater.setCustomName(net.minecraft.network.chat.Component.literal("Coal reserve"));
+        heater.getItemHandler().setStackInSlot(0, new ItemStack(Items.COAL, 17));
+        var copy = (HeaterBlockEntity) BlockEntity.loadStatic(pos, heater.getBlockState(), heater.saveWithFullMetadata(registries), registries);
+        helper.assertTrue(copy != null && copy.getItemHandler().getStackInSlot(0).getCount() == 17
+            && copy.getDisplayName().equals(heater.getDisplayName()), "Heater lost its name or fuel before level attachment");
+        helper.assertTrue(copy.getItemHandler().extractItem(0, -1, false).isEmpty()
+            && copy.getItemHandler().getStackInSlot(0).getCount() == 17, "Negative extraction must not grow a stack");
+        var cannon = new FluidCannonBlockEntity(pos, TinkerSmeltery.searedFluidCannon.get().defaultBlockState());
+        IItemHandler input = cannon.getItemHandler();
+        var sword = new ItemStack(Items.IRON_SWORD);
+        sword.enchant(registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 2);
+        helper.assertTrue(input.insertItem(0, sword, false).isEmpty() && input.insertItem(0, sword, false).getCount() == 1,
+            "Cannon must not stack unstackable items");
+        for (BlockEntity machine : List.of(cannon, new AlloyerBlockEntity(pos, TinkerSmeltery.scorchedAlloyer.get().defaultBlockState()),
+                new CastingTankBlockEntity(pos, TinkerSmeltery.searedCastingTank.get().defaultBlockState()),
+                new TankBlockEntity(pos, TinkerSmeltery.searedTank.get(TankType.FUEL_TANK).defaultBlockState()))) {
+            var tank = ((ITankBlockEntity) machine).getTank();
+            tank.setFluid(new FluidStack(Fluids.LAVA, 90));
+            var roundTrip = BlockEntity.loadStatic(pos, machine.getBlockState(), machine.saveWithFullMetadata(registries), registries);
+            helper.assertTrue(roundTrip instanceof ITankBlockEntity saved && saved.getTank().getFluid().is(Fluids.LAVA)
+                && saved.getTank().getFluidAmount() == 90, "Detached save lost lava: " + machine.getType());
+            if (roundTrip instanceof FluidCannonBlockEntity restored) {
+                IItemHandler loaded = restored.getItemHandler();
+                helper.assertTrue(ItemStack.matches(loaded.getStackInSlot(0), sword), "Cannon lost its enchanted item");
+                input.extractItem(0, 1, false);
+                tank.setFluid(FluidStack.EMPTY);
+                restored.loadWithComponents(cannon.getUpdateTag(registries), registries);
+                helper.assertTrue(loaded.getStackInSlot(0).isEmpty() && restored.getTank().isEmpty(), "Stale cannon update");
+            }
+        }
+        var channel = new ChannelBlockEntity(pos, TinkerSmeltery.searedChannel.get().defaultBlockState());
+        channel.updateFluidTo(new FluidStack(Fluids.WATER, 10));
+        var savedChannel = (ChannelBlockEntity) BlockEntity.loadStatic(pos, channel.getBlockState(), channel.saveWithFullMetadata(registries), registries);
+        helper.assertTrue(savedChannel != null && savedChannel.getFluid().getAmount() == 10, "Detached channel lost its fluid");
+        var faucet = new FaucetBlockEntity(pos, TinkerSmeltery.searedFaucet.get().defaultBlockState());
+        faucet.onActivationPacket(new FluidStack(Fluids.WATER, 20), true);
+        var savedFaucet = (FaucetBlockEntity) BlockEntity.loadStatic(pos, faucet.getBlockState(), faucet.saveWithFullMetadata(registries), registries);
+        helper.assertTrue(savedFaucet != null && savedFaucet.getRenderFluid().getAmount() == 20, "Detached faucet lost its fluid");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void fluidFiltersInvalidateOnEveryInventorySnapshot(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        var duct = new DuctBlockEntity(pos, TinkerSmeltery.searedDuct.get().defaultBlockState());
+        var proxy = new ProxyTankBlockEntity(pos, TinkerSmeltery.scorchedProxyTank.get().defaultBlockState());
+        var receivingDuct = new DuctBlockEntity(pos, duct.getBlockState());
+        var receivingProxy = new ProxyTankBlockEntity(pos, proxy.getBlockState());
+        for (Item bucket : List.of(Items.LAVA_BUCKET, Items.WATER_BUCKET, Items.AIR)) {
+            var stack = new ItemStack(bucket);
+            ((DuctItemHandler) duct.getItemHandler()).setStack(stack.copy());
+            proxy.getItemTank().setStack(stack.copy());
+            receivingDuct.loadWithComponents(duct.getUpdateTag(registries), registries);
+            receivingProxy.loadWithComponents(proxy.getUpdateTag(registries), registries);
+            Fluid expected = bucket == Items.LAVA_BUCKET ? Fluids.LAVA : bucket == Items.WATER_BUCKET ? Fluids.WATER : Fluids.EMPTY;
+            helper.assertTrue(((DuctItemHandler) receivingDuct.getItemHandler()).getFluid().getFluid() == expected,
+                "Stale duct filter after " + bucket);
+            helper.assertTrue(receivingProxy.getItemTank().getFluidInTank(0).getFluid() == expected, "Stale proxy fluid after " + bucket);
+            helper.assertTrue(receivingProxy.getComparatorStrength() == (bucket == Items.AIR ? 0 : 15), "Stale proxy comparator");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void tanksKeepSurplusAfterCapacityReduction(GameTestHelper helper) {
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        var block = new TankBlockEntity(pos, TinkerSmeltery.searedTank.get(TankType.FUEL_TANK).defaultBlockState());
+        var tank = block.getTank();
+        tank.setCapacity(Integer.MAX_VALUE);
+        var lava = new FluidStack(Fluids.LAVA, Integer.MAX_VALUE);
+        helper.assertTrue(block.comparatorStrength() == 0 && tank.fill(lava, FluidAction.EXECUTE) == Integer.MAX_VALUE
+            && block.comparatorStrength() == 15, "Large capacity overflowed");
+        tank.setCapacity(4000);
+        helper.assertTrue(tank.fill(lava, FluidAction.SIMULATE) == 0 && tank.fill(lava, FluidAction.EXECUTE) == 0
+            && block.comparatorStrength() == 15 && tank.getFluidAmount() == Integer.MAX_VALUE,
+            "Overfull tank lost fluid, accepted more or produced an invalid signal");
+        helper.assertTrue(tank.drain(Integer.MAX_VALUE - 2000, FluidAction.EXECUTE).getAmount() == Integer.MAX_VALUE - 2000
+            && tank.getFluidAmount() == 2000 && block.comparatorStrength() == 8, "Could not recover surplus");
+        tank.setCapacity(0);
+        helper.assertTrue(block.comparatorStrength() == 0 && tank.fill(lava, FluidAction.EXECUTE) == 0
+            && tank.getFluidAmount() == 2000, "Disabled tank must preserve stored fluid");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void scriptedRolesSurviveClientAndDiskSerialization(GameTestHelper helper) {
+        var pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var tanks = List.of(pos.west().south(), pos.east(2).south());
+        var roles = Map.of(ScriptedFurnaceDefinition.FUEL_TANK, tanks,
+            ScriptedFurnaceDefinition.BURNER, List.of(pos.south(3)),
+            ScriptedFurnaceDefinition.INJECTOR, List.of(pos.east().south(3)));
+        var structure = new ScriptedStructureData(pos.west().below(), pos.east(2).south(3), Set.of(),
+            true, false, false, tanks, roles) {};
+        for (var tag : List.of(structure.writeClientTag(pos), structure.writeToTag(pos))) {
+            var saved = tag.getCompound("scriptedRoles");
+            helper.assertTrue(saved.size() == roles.size(), "Scripted furnace lost roles during synchronization");
+            roles.forEach((role, positions) -> {
+                var offsets = saved.getList(role.toString(), Tag.TAG_INT_ARRAY);
+                helper.assertTrue(offsets.size() == positions.size(), "Missing role positions for " + role);
+                for (int i = 0; i < positions.size(); i++) {
+                    int[] offset = offsets.getIntArray(i);
+                    helper.assertTrue(offset.length == 3 && pos.offset(offset[0], offset[1], offset[2]).equals(positions.get(i)),
+                        "Role " + role + " must be relative to its controller");
+                }
+            });
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void largeSmelteryPreservesSlotsAndComponentsAcrossSaveFormats(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var registries = level.registryAccess();
+        var pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var state = TinkerSmeltery.smelteryController.get().defaultBlockState().setValue(ControllerBlock.FACING, Direction.NORTH);
+        var smeltery = new SmelteryBlockEntity(pos, state);
+        smeltery.setLevel(level);
+        smeltery.setStructureSize(pos.offset(-1, -1, 0), pos.offset(5, 11, 6), List.of(pos.offset(-1, 0, 1)));
+        var input = smeltery.getMeltingInventory();
+        var sword = new ItemStack(Items.IRON_SWORD);
+        sword.enchant(registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 1);
+        input.setStackInSlot(0, sword);
+        input.setStackInSlot(128, new ItemStack(Items.IRON_INGOT));
+        input.setStackInSlot(255, new ItemStack(Items.GOLD_INGOT));
+        input.setStackInSlot(256, new ItemStack(Items.COPPER_INGOT));
+        input.setStackInSlot(299, new ItemStack(Items.DIAMOND));
+        var saved = smeltery.saveWithFullMetadata(registries);
+        var legacy = saved.copy();
+        var inventory = legacy.getCompound("inventory");
+        inventory.putByte("size", (byte)300);
+        var entries = inventory.getList("items", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(entries.size() == 5, "Missing smeltery input records");
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.getCompound(i);
+            entry.putByte("slot", (byte)entry.getInt("slot"));
+        }
+        for (CompoundTag data : List.of(saved, legacy, smeltery.getUpdateTag(registries))) {
+            var restored = new SmelteryBlockEntity(pos, state);
+            restored.loadWithComponents(data, registries);
+            var output = restored.getMeltingInventory();
+            helper.assertTrue(output.getSlots() == 300, "Truncated melting inventory");
+            for (int i = 0; i < 300; i++) {
+                helper.assertTrue(ItemStack.matches(input.getStackInSlot(i), output.getStackInSlot(i)), "Lost or replaced slot " + i);
+            }
+            helper.assertTrue(restored.getUpdateTag(registries).getCompound("inventory").getInt("size") == 300,
+                "Migrated inventory must be written with full-width indices");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void meltingInventoryBoundariesAndResize(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var registries = level.registryAccess();
+        var pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        for (HeatingStructureBlockEntity controller : List.of(
+            new SmelteryBlockEntity(pos, TinkerSmeltery.smelteryController.get().defaultBlockState()),
+            new FoundryBlockEntity(pos, TinkerSmeltery.foundryController.get().defaultBlockState()))) {
+            controller.setLevel(level);
+            var inventory = controller.getMeltingInventory();
+            for (int size : List.of(0, 1, 127, 128, 255, 256, 257, 300, 10920)) {
+                var root = new CompoundTag();
+                root.putInt("size", size);
+                inventory.readFromTag(root, registries, false);
+                helper.assertTrue(inventory.getSlots() == size, "Failed to restore inventory size " + size);
+                if (size > 0) {
+                    inventory.setStackInSlot(size - 1, new ItemStack(Items.COPPER_INGOT));
+                }
+                var saved = inventory.writeToTag(registries);
+                inventory.readFromTag(saved, registries, false);
+                helper.assertTrue(inventory.getSlots() == size && saved.equals(inventory.writeToTag(registries)),
+                    "Snapshot did not round trip at size " + size);
+                var dropped = new java.util.ArrayList<ItemStack>();
+                inventory.resize(0, dropped::add);
+                inventory.resize(0, dropped::add);
+                helper.assertTrue(size == 0 ? dropped.isEmpty() : dropped.size() == 1 && dropped.getFirst().is(Items.COPPER_INGOT),
+                    "Shrink lost or duplicated an input at size " + size);
+            }
+            var invalid = new CompoundTag();
+            invalid.putInt("size", Integer.MAX_VALUE);
+            inventory.readFromTag(invalid, registries, false);
+            helper.assertTrue(inventory.getSlots() == 10920, "Expected menu-sized upper bound");
+            invalid.putInt("size", -1);
+            inventory.readFromTag(invalid, registries, false);
+            helper.assertTrue(inventory.getSlots() == 0, "Negative slot count must not allocate an inventory");
+        }
         helper.succeed();
     }
 
@@ -639,6 +1334,112 @@ public final class TConstrictGameTests {
             helper.assertTrue(ModifierManager.INSTANCE.contains(id),
                 "Restored upgrade/ability modifier must resolve at runtime; missing=" + id);
         }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void progressionAndStartingBookLoadOnServer(GameTestHelper helper) {
+        var manager = helper.getLevel().getServer().getAdvancements();
+        boolean book = slimeknights.tconstruct.common.config.Config.COMMON.shouldSpawnWithTinkersBook.get();
+        var starting = manager.get(ResourceLocation.parse("tconstruct:internal/starting_book"));
+        helper.assertTrue((starting != null) == book, "Starting book must respect the common config");
+        var story = manager.getAllAdvancements().stream()
+            .filter(h -> h.id().getNamespace().equals("tconstruct") && !h.id().getPath().startsWith("recipes/"))
+            .toList();
+        helper.assertTrue(story.size() == (book ? 42 : 41) && story.stream().allMatch(h -> manager.tree().get(h) != null),
+            "Missing advancements or unresolved parents: " + story.size());
+        for (String island : List.of("earth", "sky", "blood", "ender", "clay")) {
+            var advancement = manager.get(ResourceLocation.parse("tconstruct:world/" + island + "_island"));
+            helper.assertTrue(advancement != null && advancement.value().criteria().get("found_island").trigger()
+                == net.minecraft.advancements.CriteriaTriggers.LOCATION, "Missing location trigger: " + island);
+        }
+        var player = serverPlayer(helper);
+        net.minecraft.advancements.CriteriaTriggers.TICK.trigger(player);
+        net.minecraft.advancements.CriteriaTriggers.TICK.trigger(player);
+        helper.assertTrue(player.getInventory().countItem(TinkerCommons.materialsAndYou.get()) == (book ? 1 : 0),
+            "Starting book must be granted exactly once when enabled");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void allLootTablesResolveOnServer(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var files = server.getResourceManager().listResources("loot_table",
+            id -> id.getNamespace().equals("tconstruct") && id.getPath().endsWith(".json"));
+        helper.assertTrue(files.size() == 346, "Unexpected loot table count: " + files.size());
+        for (var file : files.keySet()) {
+            var id = file.withPath(path -> path.substring("loot_table/".length(), path.length() - ".json".length()));
+            var key = ResourceKey.create(Registries.LOOT_TABLE, id);
+            helper.assertTrue(server.reloadableRegistries().getLootTable(key) != net.minecraft.world.level.storage.loot.LootTable.EMPTY,
+                "Unresolved loot table: " + id);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void injectedLootReachesActivePoolsExactlyOnce(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var files = server.getResourceManager().listResources("mantle/loot_injectors",
+            id -> id.getNamespace().equals("tconstruct") && id.getPath().endsWith(".json"));
+        var ops = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        int checked = 0;
+        for (var file : files.entrySet()) {
+            try (var reader = file.getValue().openAsReader()) {
+                var data = JsonParser.parseReader(reader).getAsJsonObject();
+                boolean enabled = CraftingHelper.processConditions(data, "conditions", ICondition.IContext.EMPTY);
+                var id = ResourceLocation.parse(data.get("name").getAsString());
+                var table = server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
+                for (var value : data.getAsJsonArray("pools")) {
+                    var expected = value.getAsJsonObject();
+                    String name = expected.get("name").getAsString();
+                    var pool = table.getPool(name);
+                    checked += expected.getAsJsonArray("entries").size();
+                    if (pool == null) {
+                        helper.assertTrue(!enabled, "Missing loot pool " + id + "/" + name);
+                        continue;
+                    }
+                    // Compare JSON numbers as serialized, not a binary Float against a parsed decimal.
+                    var encoded = LootPool.CODEC.encodeStart(ops, pool).getOrThrow();
+                    var entries = JsonParser.parseString(encoded.toString()).getAsJsonObject().getAsJsonArray("entries");
+                    for (var entry : expected.getAsJsonArray("entries")) {
+                        int copies = 0;
+                        for (var actual : entries) {
+                            if (actual.equals(entry)) {
+                                copies++;
+                            }
+                        }
+                        helper.assertTrue(copies == (enabled ? 1 : 0), "Incorrect injection into " + id + "/" + name
+                            + ": enabled=" + enabled + ", copies=" + copies + ", entry=" + entry);
+                    }
+                }
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException("Unable to read " + file.getKey(), ex);
+            }
+        }
+        helper.assertTrue(files.size() == 22 && checked == 34, "Expected the full set of packaged loot injectors, checked=" + checked);
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void barteringYieldsMaterializedPartsAndTools(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var table = level.getServer().reloadableRegistries().getLootTable(BuiltInLootTables.PIGLIN_BARTERING);
+        var params = new LootParams.Builder(level)
+            .withParameter(LootContextParams.THIS_ENTITY, helper.makeMockPlayer(GameType.SURVIVAL))
+            .create(LootContextParamSets.PIGLIN_BARTER);
+        var random = RandomSource.create(17381L);
+        boolean tool = false;
+        boolean part = false;
+        for (int i = 0; i < 2048 && !(tool && part); i++) {
+            for (var stack : table.getRandomItems(params, random)) {
+                if (stack.is(TinkerTools.battlesign.get())) {
+                    tool = ToolStack.from(stack).getMaterials().size() == 2;
+                } else if (stack.is(TinkerTags.Items.BARTERED_PARTS) && stack.getItem() instanceof IToolPart item) {
+                    part = item.canUseMaterial(item.getMaterial(stack).getId());
+                }
+            }
+        }
+        helper.assertTrue(tool && part, "Bartering failed to generate valid materials for tool=" + tool + ", part=" + part);
         helper.succeed();
     }
 
@@ -790,6 +1591,32 @@ public final class TConstrictGameTests {
         helper.assertTrue(validUnbreakable.tryValidate() == null,
             "Unbreakable must validate when its complete upstream prerequisites are present; error="
                 + validUnbreakable.tryValidate());
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void liveToolViewsRespectStackCopiesAndOtherWriters(GameTestHelper helper) {
+        ItemStack stack = buildIronPickaxe();
+        ItemStack saved = stack.copy();
+        ItemStack resized = stack.copyWithCount(1);
+        ToolStack first = ToolStack.from(stack);
+        ToolStack second = ToolStack.from(stack);
+        var firstData = first.getPersistentData();
+        ResourceLocation a = ResourceLocation.fromNamespaceAndPath("tconstruct", "first_key");
+        ResourceLocation b = ResourceLocation.fromNamespaceAndPath("tconstruct", "second_key");
+        second.getPersistentData().putInt(b, 22);
+        firstData.putInt(a, 11);
+        first.setDamage(17);
+        helper.assertTrue(second.getDamage() == 17 && second.getPersistentData().getInt(a) == 11
+                && second.getPersistentData().getInt(b) == 22,
+            "A stale writer must not replace unrelated data or damage from a different view");
+        helper.assertTrue(ToolStack.from(saved).getDamage() == 0 && !ToolStack.from(resized).getPersistentData().contains(a)
+                && !ItemStack.matches(stack, saved), "Custom data updates must not mutate earlier stack copies");
+        ToolStack preview = ToolStack.copyFrom(stack);
+        preview.setDamage(0);
+        preview.getPersistentData().remove(a);
+        helper.assertTrue(ToolStack.from(stack).getDamage() == 17 && ToolStack.from(stack).getPersistentData().contains(a),
+            "Repair preview must be completely detached");
         helper.succeed();
     }
 
@@ -1461,6 +2288,102 @@ public final class TConstrictGameTests {
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    public static void recipeIndexesFollowInstalledRecipesOnly(GameTestHelper helper) {
+        var manager = helper.getLevel().getRecipeManager();
+        var original = List.copyOf(manager.getOrderedRecipes());
+        Item blade = TinkerToolParts.smallBlade.get();
+        var iron = TinkerFluids.moltenIron.get();
+        int cost = MaterialCastingLookup.getItemCost(blade);
+        int materials = MaterialRecipeCache.getAllRecipes().size();
+        helper.assertTrue(cost > 0 && materials > 0 && CastingRecipeLookup.isCastable(blade)
+            && MeltingRecipeLookup.canMelt(Items.IRON_INGOT) && MaterialCastingLookup.getCastingFluid(iron) != MaterialFluidRecipe.EMPTY
+            && ModifierRecipeLookup.isRecipeModifier(SlotType.UPGRADE, ModifierIds.diamond), "Expected active recipe indexes");
+
+        // The server thread runs this synchronously. Always restore even if an assertion aborts the test.
+        try {
+            var tank = new ItemStack(TinkerSmeltery.searedTank.get(TankType.FUEL_TANK));
+            var id = ResourceLocation.fromNamespaceAndPath("tconstrict", "empty_tank_material");
+            RecipeCacheInvalidator.reload(true);
+            var recipe = new MaterialRecipe(id, "", NoContainerIngredient.of(tank.getItem()), 1, 1, MaterialIds.iron, ItemOutput.EMPTY);
+            helper.assertTrue(MaterialRecipeCache.getAllRecipes().size() == materials,
+                "A detached recipe must not register itself or flush the active material index");
+            manager.replaceRecipes(List.of(new RecipeHolder<>(id, recipe)));
+            helper.assertTrue(MaterialRecipeCache.getAllRecipes().size() == 1 && MaterialRecipeCache.findRecipe(tank) == recipe,
+                "Expected only the newly installed material recipe");
+            var handler = tank.getCapability(Capabilities.FluidHandler.ITEM);
+            helper.assertTrue(handler != null && handler.fill(new FluidStack(Fluids.LAVA, 1), FluidAction.EXECUTE) == 1
+                && MaterialRecipeCache.findRecipe(tank) == MaterialRecipe.EMPTY, "Material cache must respect components on equal items");
+            helper.assertTrue(!CastingRecipeLookup.isCastable(blade) && MaterialCastingLookup.getItemCost(blade) == 0
+                && MaterialCastingLookup.getCastingFluid(iron) == MaterialFluidRecipe.EMPTY && !MeltingRecipeLookup.canMelt(Items.IRON_INGOT)
+                && !ModifierRecipeLookup.isRecipeModifier(ModifierIds.diamond), "Indexes must forget removed recipes");
+        } finally {
+            manager.replaceRecipes(original);
+        }
+        helper.assertTrue(MaterialRecipeCache.getAllRecipes().size() == materials && CastingRecipeLookup.isCastable(blade)
+            && MaterialCastingLookup.getItemCost(blade) == cost && MaterialCastingLookup.getCastingFluid(iron) != MaterialFluidRecipe.EMPTY
+            && MeltingRecipeLookup.canMelt(Items.IRON_INGOT) && ModifierRecipeLookup.isRecipeModifier(SlotType.UPGRADE, ModifierIds.diamond),
+            "Restoring recipe holders must rebuild every index without re-decoding their values");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    public static void tankUpgradeCannotConsumeStoredFluid(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlockAndUpdate(pos, TinkerTables.tinkersAnvil.get().defaultBlockState());
+        var station = (TinkerStationBlockEntity) level.getBlockEntity(pos);
+        ItemStack tool = ToolBuildHandler.buildItemFromMaterials(TinkerTools.warPick.get(),
+            MaterialNBT.builder().add(MaterialIds.iron).add(MaterialIds.wood).add(MaterialIds.string).build());
+        station.setItem(TinkerStationBlockEntity.TINKER_SLOT, tool);
+        var tank = new ItemStack(TinkerSmeltery.searedTank.get(TankType.FUEL_TANK));
+        var handler = tank.getCapability(Capabilities.FluidHandler.ITEM);
+        helper.assertTrue(handler != null && handler.fill(new FluidStack(Fluids.LAVA, 1), FluidAction.EXECUTE) == 1,
+            "Expected a partially filled tank");
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, tank);
+        var id = ResourceLocation.fromNamespaceAndPath("tconstruct", "tools/modifiers/upgrade/tank");
+        var holder = level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.TINKER_STATION.get())
+            .stream().filter(h -> h.id().equals(id)).findFirst().orElseThrow();
+        var inventory = new TinkerStationContainerWrapper(station);
+        var synced = roundTrip(level, RecipeHolder.STREAM_CODEC, holder);
+        var decoded = (ITinkerStationRecipe) synced.value();
+        helper.assertTrue(!holder.value().matches(inventory, level) && !decoded.matches(inventory, level)
+            && station.getCraftingResult().getResult().isEmpty(), "Tank upgrade must not consume any stored fluid");
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, ItemStack.EMPTY);
+        helper.assertTrue(handler.drain(1, FluidAction.EXECUTE).getAmount() == 1, "Rejected tank must retain its lava");
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, tank);
+        helper.assertTrue(holder.value().matches(inventory, level) && decoded.matches(inventory, level),
+            "Draining the tank must make it a valid ingredient on both sides");
+        ItemStack result = station.getCraftingResult().getResult();
+        helper.assertTrue(result.is(tool.getItem()) && ToolStack.from(result).getUpgrades().getLevel(ModifierIds.tank) == 1,
+            "An empty tank must apply the upgrade through the actual recipe");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
+    public static void toolMaterialTiersFollowMiningRequirements(GameTestHelper helper) {
+        var order = List.of(Tiers.WOOD, Tiers.GOLD, Tiers.STONE, Tiers.IRON, Tiers.DIAMOND, Tiers.NETHERITE);
+        for (int i = 0; i < order.size(); i++) {
+            for (int j = 0; j < order.size(); j++) {
+                var left = order.get(i);
+                var right = order.get(j);
+                helper.assertTrue(HarvestTiers.min(left, right) == order.get(Math.min(i, j))
+                    && HarvestTiers.max(left, right) == order.get(Math.max(i, j)), "Incorrect tier precedence: " + left + ", " + right);
+            }
+        }
+        for (DirtType dirt : DirtType.values()) {
+            for (FoliageType grass : FoliageType.values()) {
+                var state = TinkerWorld.slimeGrass.get(dirt).get(grass).defaultBlockState();
+                var required = HarvestTiers.max(dirt.getHarvestTier(), grass.getHarvestTier());
+                for (var tier : order) {
+                    var tag = CommonHooks.getTagFromVanillaTier(tier);
+                    helper.assertTrue(state.is(tag) == (tier == required), state + " wrong tier tag: " + tier);
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
     public static void tankModifierGivesHeldToolFluidCapability(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         assertTinkerStationRecipeLoaded(helper, level, "tools/modifiers/upgrade/tank", "Upstream tank modifier recipe");
@@ -1980,6 +2903,14 @@ public final class TConstrictGameTests {
 
         var player = helper.makeMockPlayer(GameType.DEFAULT_MODE);
         BlockPos grassPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlockAndUpdate(grassPos, TinkerWorld.slimeDirt.get(DirtType.SKY).defaultBlockState());
+        for (Block plant : List.of(Blocks.OAK_SAPLING, Blocks.DANDELION, Blocks.SHORT_GRASS,
+                TinkerWorld.slimeTallGrass.get(FoliageType.SKY), TinkerWorld.slimeSapling.get(FoliageType.SKY))) {
+            helper.assertTrue(plant.defaultBlockState().canSurvive(level, grassPos.above()), "Slime dirt must support " + plant);
+        }
+        for (Block plant : List.of(Blocks.CACTUS, Blocks.WHEAT, Blocks.NETHER_WART)) {
+            helper.assertTrue(!plant.defaultBlockState().canSurvive(level, grassPos.above()), "Slime dirt must not support " + plant);
+        }
         level.setBlock(grassPos, Blocks.DIRT.defaultBlockState(), Block.UPDATE_ALL);
         ItemStack skySeeds = new ItemStack(TinkerWorld.slimeGrassSeeds.get(FoliageType.SKY), 2);
         player.setItemInHand(InteractionHand.MAIN_HAND, skySeeds);
@@ -2061,7 +2992,7 @@ public final class TConstrictGameTests {
         helper.assertTrue(kama.canPerformAction(ItemAbilities.SHEARS_HARVEST),
             "Built TConstruct kama must expose the NeoForge SHEARS_HARVEST item ability for entity shearing");
 
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setGameMode(GameType.SURVIVAL);
         player.moveTo(sheep.getX(), sheep.getY(), sheep.getZ() + 1.0, 0, 0);
         player.setItemInHand(InteractionHand.MAIN_HAND, kama);
@@ -2580,6 +3511,72 @@ public final class TConstrictGameTests {
         helper.succeed();
     }
 
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void serverCanResolveToolAndPartNames(GameTestHelper helper) {
+        var iron = MaterialVariant.of(MaterialRegistry.getMaterial(MaterialIds.iron));
+        int checked = 0;
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item instanceof IModifiable tool) {
+                var stack = ToolBuildHandler.createSingleMaterial(tool, iron);
+                if (stack.isEmpty()) {
+                    stack = ToolBuildHandler.buildItemFromMaterials(tool, MaterialNBT.EMPTY);
+                }
+                helper.assertTrue(!stack.getHoverName().getString().isBlank(),
+                    "Missing tool name on a dedicated server: " + BuiltInRegistries.ITEM.getKey(item));
+                checked++;
+            }
+        }
+        helper.assertTrue(checked >= 35, "Unexpected number of tool names: " + checked);
+        var kit = TinkerToolParts.repairKit.get().withMaterial(MaterialIds.cobalt);
+        helper.assertTrue(!kit.getHoverName().getString().isBlank(), "Missing cobalt repair kit name");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 60)
+    public static void sharedAnvilKeepsNamesPrivateAndCraftsOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(pos, TinkerTables.tinkersAnvil.get().defaultBlockState(), Block.UPDATE_ALL);
+        var station = (TinkerStationBlockEntity) level.getBlockEntity(pos);
+        station.setItem(TinkerStationBlockEntity.TINKER_SLOT, buildIronPickaxe());
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, new ItemStack(Items.REDSTONE, 5));
+        var first = helper.makeMockPlayer(GameType.SURVIVAL);
+        var second = helper.makeMockPlayer(GameType.SURVIVAL);
+        var a = new TinkerStationContainerMenu(1, first.getInventory(), station);
+        int result = station.getContainerSize();
+        a.setItemName("Quartz");
+        var b = new TinkerStationContainerMenu(2, second.getInventory(), station);
+        helper.assertTrue("Quartz".equals(a.getSlot(result).getItem().getHoverName().getString()),
+            "Opening a second menu must not clear the first name");
+        b.setItemName("Basalt");
+        helper.assertTrue("Quartz".equals(a.getSlot(result).getItem().getHoverName().getString())
+                && "Basalt".equals(b.getSlot(result).getItem().getHoverName().getString()),
+            "Players must have independent named previews");
+        for (int i = 0; i < 36; i++) {
+            second.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+        }
+        helper.assertTrue(b.quickMoveStack(second, result).isEmpty() && station.getItem(1).getCount() == 5
+                && station.getItem(0).is(TinkerTools.pickaxe.get()), "A full inventory must not consume the recipe");
+        a.clicked(result, 0, ClickType.PICKUP, first);
+        b.clicked(result, 0, ClickType.PICKUP, second);
+        helper.assertTrue(a.getCarried().is(TinkerTools.pickaxe.get()) && "Quartz".equals(a.getCarried().getHoverName().getString())
+                && b.getCarried().isEmpty() && station.getItem(0).isEmpty() && station.getItem(1).isEmpty(),
+            "Only one player may take the shared result");
+        station.setItem(TinkerStationBlockEntity.TINKER_SLOT, buildIronPickaxe());
+        station.setItem(TinkerStationBlockEntity.INPUT_SLOT, new ItemStack(Items.REDSTONE, 5));
+        helper.assertTrue(!"Basalt".equals(b.getSlot(result).getItem().getHoverName().getString()),
+            "A previous name must not leak into the next tool");
+        second.getInventory().setItem(9, ItemStack.EMPTY);
+        b.setItemName("Jasper");
+        var crafted = b.quickMoveStack(second, result);
+        var received = second.getInventory().getItem(9);
+        helper.assertTrue(crafted.is(TinkerTools.pickaxe.get()) && received.is(TinkerTools.pickaxe.get())
+                && "Jasper".equals(received.getHoverName().getString()) && station.getItem(0).isEmpty()
+                && station.getItem(1).isEmpty() && a.quickMoveStack(first, result).isEmpty(),
+            "Shift-click must issue exactly one item with the requesting player's name");
+        helper.succeed();
+    }
+
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
     public static void tinkerStationAppliesIncrementalHasteModifier(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -2681,6 +3678,73 @@ public final class TConstrictGameTests {
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    public static void travelerBootsRequireMatchingMetals(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var id = ResourceLocation.parse("tconstruct:tools/armor/travelers/boots");
+        var recipe = (CraftingRecipe) level.getRecipeManager().byKey(id).orElseThrow().value();
+        for (Item left : List.of(Items.IRON_INGOT, Items.COPPER_INGOT)) {
+            for (Item right : List.of(Items.IRON_INGOT, Items.COPPER_INGOT)) {
+                var input = CraftingInput.of(3, 2, List.of(
+                    new ItemStack(left), ItemStack.EMPTY, new ItemStack(right),
+                    new ItemStack(Items.LEATHER), ItemStack.EMPTY, new ItemStack(Items.LEATHER)));
+                helper.assertTrue(recipe.matches(input, level) == (left == right), "Unexpected boots match for " + left + " and " + right);
+                var boots = recipe.assemble(input, level.registryAccess());
+                if (left != right) {
+                    helper.assertTrue(boots.isEmpty(), "Mixed metals must not yield boots");
+                } else {
+                    var materials = ToolStack.from(boots).getMaterials();
+                    var metal = left == Items.IRON_INGOT ? MaterialIds.iron : MaterialIds.copper;
+                    helper.assertTrue(materials.size() == 2 && metal.matchesVariant(materials.get(0).getVariant())
+                        && MaterialIds.leather.matchesVariant(materials.get(1).getVariant()), "Wrong boot materials: " + materials);
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void worktableReturnsRemainingEnchantments(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        var sharpness = enchantments.getOrThrow(Enchantments.SHARPNESS);
+        var mending = enchantments.getOrThrow(Enchantments.MENDING);
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(pos, TinkerTables.modifierWorktable.get().defaultBlockState(), Block.UPDATE_ALL);
+        var table = (ModifierWorktableBlockEntity) level.getBlockEntity(pos);
+        for (Item item : List.of(Items.ENCHANTED_BOOK, Items.IRON_SWORD)) {
+            var player = helper.makeMockPlayer(GameType.SURVIVAL);
+            var input = new ItemStack(item);
+            input.enchant(sharpness, 2);
+            input.enchant(mending, 1);
+            table.setItem(ModifierWorktableBlockEntity.TINKER_SLOT, input);
+            table.setItem(ModifierWorktableBlockEntity.INPUT_START, new ItemStack(TinkerWorld.enderGeode.get()));
+            table.setItem(ModifierWorktableBlockEntity.INPUT_START + 1, new ItemStack(Items.DRAGON_BREATH, 5));
+            var options = table.getCurrentButtons();
+            int selected = -1;
+            for (int i = 0; i < options.size(); i++) {
+                if (options.get(i).getId().equals(ModifierIds.sharpness)) {
+                    selected = i;
+                    break;
+                }
+            }
+            helper.assertTrue(selected >= 0, "Missing Sharpness option for " + item);
+            table.selectModifier(selected);
+            var crafting = table.getCraftingResult();
+            var crystal = crafting.calcResult(player);
+            helper.assertTrue(crystal.getCount() == 1 && ModifierIds.sharpness.equals(ModifierCrystalItem.getModifier(crystal)),
+                "Expected one Sharpness crystal for " + item);
+            crafting.craftResult(player, crystal.copy(), 1);
+            helper.assertTrue(table.getItem(ModifierWorktableBlockEntity.TINKER_SLOT).isEmpty()
+                && countInventoryItems(player.getInventory(), item) == 1, "Expected one returned " + item);
+            var returned = player.getInventory().items.stream().filter(stack -> stack.is(item)).findFirst().orElseThrow();
+            var remaining = EnchantmentHelper.getEnchantmentsForCrafting(returned);
+            helper.assertTrue(remaining.getLevel(sharpness) == 1 && remaining.getLevel(mending) == 1,
+                "Expected Sharpness I and Mending on " + item + ", got " + remaining);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
     public static void modifierWorktableSortsToolModifiers(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         assertModifierWorktableRecipeLoaded(helper, level, "tools/modifiers/worktable/modifier_sorting", "Upstream modifier sorting worktable recipe");
@@ -2919,7 +3983,7 @@ public final class TConstrictGameTests {
             .build());
         assertShieldBasics(helper, plateShield, TinkerTools.plateShield.get(), 100, 180, 0.2F, 2, 3, 0);
 
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.OFF_HAND, plateShield);
         InteractionResult result = plateShield.getItem().use(helper.getLevel(), player, InteractionHand.OFF_HAND).getResult();
         helper.assertTrue(result.consumesAction(),
@@ -3039,7 +4103,7 @@ public final class TConstrictGameTests {
             }
         }
 
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.moveTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5, 0, 0);
         player.setItemInHand(InteractionHand.MAIN_HAND, staffTool.createStack());
         Vec3 before = player.position();
@@ -3201,7 +4265,7 @@ public final class TConstrictGameTests {
             "Collecting fishing rod must expose the item hook tool action");
 
         BlockPos start = helper.absolutePos(new BlockPos(2, 4, 2));
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.moveTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5, 0, 0);
         player.setItemInHand(InteractionHand.MAIN_HAND, rodTool.createStack());
         int beforeDiamonds = player.getInventory().countItem(Items.DIAMOND);
@@ -3360,7 +4424,7 @@ public final class TConstrictGameTests {
             }
         }
 
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(TinkerGadgets.punji.get()));
         BlockPlaceContext context = new BlockPlaceContext(level, player, InteractionHand.MAIN_HAND, player.getItemInHand(InteractionHand.MAIN_HAND),
             new BlockHitResult(Vec3.atCenterOf(center.below()), Direction.UP, center.below(), false));
@@ -3408,7 +4472,7 @@ public final class TConstrictGameTests {
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
     public static void piggyBackpackCarriesAndTrimsEntityStack(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setPos(helper.absolutePos(new BlockPos(4, 2, 4)).getCenter());
         ItemStack backpackStack = new ItemStack(TinkerGadgets.piggyBackpack.get(), 3);
         player.setItemInHand(InteractionHand.MAIN_HAND, backpackStack);
@@ -3461,7 +4525,7 @@ public final class TConstrictGameTests {
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
     public static void fancyItemFramesKeepVariantPlacementRotationAndImmunity(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         BlockPos wall = helper.absolutePos(new BlockPos(4, 3, 4));
         Direction face = Direction.NORTH;
         BlockPos framePos = wall.relative(face);
@@ -3514,7 +4578,7 @@ public final class TConstrictGameTests {
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
     public static void slimeFoodCakesApplyEffectsAndRespectCombinationRules(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
         BlockPos skyPos = helper.absolutePos(new BlockPos(2, 2, 2));
@@ -3731,7 +4795,7 @@ public final class TConstrictGameTests {
 
         ItemStack excavator = buildIronExcavator();
         ToolStack tool = ToolStack.from(excavator);
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, excavator);
 
         BlockState state = level.getBlockState(center);
@@ -3765,7 +4829,7 @@ public final class TConstrictGameTests {
         }
 
         ItemStack excavator = buildIronExcavator();
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, excavator);
 
         boolean destroyed = player.gameMode.destroyBlock(center);
@@ -3791,7 +4855,7 @@ public final class TConstrictGameTests {
 
         ItemStack pickaxe = buildIronPickaxe();
         ToolStack tool = ToolStack.from(pickaxe);
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, pickaxe);
 
         BlockState stone = level.getBlockState(stonePos);
@@ -3811,9 +4875,8 @@ public final class TConstrictGameTests {
         boolean mined = pickaxe.getItem().mineBlock(pickaxe, level, stone, stonePos, player);
         helper.assertTrue(mined, "ModifiableItem.mineBlock must accept harvest tools");
         ToolStack afterMining = ToolStack.from(pickaxe);
-        ToolDamageUtil.damage(afterMining, expectedDamage, null, pickaxe);
         helper.assertTrue(afterMining.getDamage() == expectedDamage,
-            "ToolDamageUtil must persist the calculated mining damage into the TConstruct pickaxe NBT; expected=" + expectedDamage + ", after=" + afterMining.getDamage());
+            "Mining in survival must persist exactly the calculated pickaxe damage; expected=" + expectedDamage + ", after=" + afterMining.getDamage());
 
         ItemStack brokenPickaxe = pickaxe.copy();
         ToolDamageUtil.breakTool(brokenPickaxe);
@@ -3882,7 +4945,7 @@ public final class TConstrictGameTests {
         helper.assertTrue(level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(initialInput), level).isPresent(),
             "Vanilla raw iron smelting recipe must be loaded before testing the smelting modifier");
 
-        Player player = helper.makeMockServerPlayerInLevel();
+        Player player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool.createStack());
         Sheep target = EntityType.SHEEP.create(level);
         helper.assertTrue(target != null, "Smelting melee test must be able to create a sheep target");
@@ -3926,7 +4989,7 @@ public final class TConstrictGameTests {
         helper.assertTrue(kama.is(TinkerTags.Items.HARVEST_PRIMARY),
             "Built TConstruct kama must be a primary harvest tool; stack=" + kama);
 
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setGameMode(GameType.SURVIVAL);
         player.setItemInHand(InteractionHand.MAIN_HAND, kama);
 
@@ -3964,7 +5027,7 @@ public final class TConstrictGameTests {
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
     public static void toolActionTransformModifiersUseNeoForgeItemAbilities(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setGameMode(GameType.SURVIVAL);
 
         BlockPos logPos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -4013,7 +5076,7 @@ public final class TConstrictGameTests {
         helper.assertTrue(tool.getModifierLevel(ModifierIds.brushing) == 1,
             "Test tool must carry the brushing modifier; modifiers=" + tool.getModifierList());
 
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         player.setGameMode(GameType.SURVIVAL);
         player.moveTo(brushPos.getX() + 0.5, brushPos.getY() + 1.0, brushPos.getZ() + 2.5, 180, 25);
         player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(brushPos));
@@ -4043,7 +5106,7 @@ public final class TConstrictGameTests {
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
     public static void heldToolInteractionModifiersTransformBlocks(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
 
         BlockPos fireBase = helper.absolutePos(new BlockPos(1, 1, 1));
         level.setBlock(fireBase, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
@@ -4206,7 +5269,8 @@ public final class TConstrictGameTests {
         active.releaseUsing(level, player, timeLeft);
         active.getItem().onStopUsing(active, player, timeLeft);
 
-        List<FluidEffectProjectile> projectiles = level.getEntitiesOfClass(FluidEffectProjectile.class, new AABB(player.blockPosition()).inflate(8));
+        List<FluidEffectProjectile> projectiles = level.getEntitiesOfClass(FluidEffectProjectile.class,
+            new AABB(player.blockPosition()).inflate(8), shot -> shot.getOwner() == player);
         helper.assertTrue(projectiles.size() == 1, "Spitting release must spawn exactly one fluid effect projectile; count=" + projectiles.size());
         FluidEffectProjectile projectile = projectiles.getFirst();
         helper.assertTrue(projectile.getType() == TinkerModifiers.fluidSpitEntity.get(),
@@ -4348,7 +5412,8 @@ public final class TConstrictGameTests {
 
         helper.assertTrue(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(),
             "Throwing release must remove the thrown tool from the survival player's hand; hand=" + player.getItemInHand(InteractionHand.MAIN_HAND));
-        List<ThrownTool> projectiles = level.getEntitiesOfClass(ThrownTool.class, new AABB(player.blockPosition()).inflate(8));
+        List<ThrownTool> projectiles = level.getEntitiesOfClass(ThrownTool.class,
+            new AABB(player.blockPosition()).inflate(8), shot -> shot.getOwner() == player);
         helper.assertTrue(projectiles.size() == 1,
             "Throwing release must spawn exactly one thrown tool projectile; count=" + projectiles.size());
         ThrownTool projectile = projectiles.getFirst();
@@ -4394,7 +5459,8 @@ public final class TConstrictGameTests {
 
         helper.assertTrue(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(),
             "Throwing a returning tool must remove it from the original hand before return; hand=" + player.getItemInHand(InteractionHand.MAIN_HAND));
-        List<ThrownTool> projectiles = level.getEntitiesOfClass(ThrownTool.class, new AABB(player.blockPosition()).inflate(8));
+        List<ThrownTool> projectiles = level.getEntitiesOfClass(ThrownTool.class,
+            new AABB(player.blockPosition()).inflate(8), shot -> shot.getOwner() == player);
         helper.assertTrue(projectiles.size() == 1,
             "Returning throw must spawn exactly one thrown tool projectile; count=" + projectiles.size());
         ThrownTool projectile = projectiles.getFirst();
@@ -4436,7 +5502,7 @@ public final class TConstrictGameTests {
         level.setThunderLevel(1.0f);
         helper.assertTrue(level.isThundering(), "Channeling test must run during thunder for guaranteed upstream chance");
 
-        var player = helper.makeMockServerPlayerInLevel();
+        var player = serverPlayer(helper);
         ToolStack tool = ToolStack.from(buildIronPickaxe());
         tool.getPersistentData().setSlots(SlotType.ABILITY, 3);
         tool.addModifier(ModifierIds.throwing, 1);
@@ -4461,7 +5527,8 @@ public final class TConstrictGameTests {
         active.releaseUsing(level, player, timeLeft);
         active.getItem().onStopUsing(active, player, timeLeft);
 
-        List<ThrownTool> projectiles = level.getEntitiesOfClass(ThrownTool.class, new AABB(player.blockPosition()).inflate(12));
+        List<ThrownTool> projectiles = level.getEntitiesOfClass(ThrownTool.class,
+            new AABB(player.blockPosition()).inflate(12), shot -> shot.getOwner() == player);
         helper.assertTrue(projectiles.size() == 1,
             "Channeling throw must spawn exactly one thrown tool projectile; count=" + projectiles.size());
         ThrownTool projectile = projectiles.getFirst();
@@ -4488,6 +5555,49 @@ public final class TConstrictGameTests {
         helper.assertTrue(lightning.getLast().getCause() == player,
             "Channeling lightning bolt must record the throwing server player as cause; cause=" + lightning.getLast().getCause());
         helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    public static void interruptedCastingPreservesMetalAndRestartsCooling(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(pos, TinkerSmeltery.searedTable.get().defaultBlockState(), Block.UPDATE_ALL);
+        var table = (CastingBlockEntity) level.getBlockEntity(pos);
+        table.setItem(CastingBlockEntity.INPUT, new ItemStack(TinkerSmeltery.ingotCast.get()));
+        var tank = table.getTank();
+        FluidStack iron = new FluidStack(TinkerFluids.moltenIron.get(), FluidValues.INGOT);
+        helper.assertTrue(tank.fill(iron, FluidAction.EXECUTE) == 90, "Expected a full ingot");
+        for (int tick = 0; tick < 10; tick++) {
+            CastingBlockEntity.SERVER_TICKER.tick(level, pos, table.getBlockState(), table);
+        }
+        helper.assertTrue(table.getTimer() == 10 && tank.drain(53, FluidAction.EXECUTE).getAmount() == 53,
+            "Partial drain must be possible before cooling completes");
+        helper.assertTrue(table.getTimer() == 0 && table.getCoolingTime() == -1, "Losing liquid must reset cooling");
+
+        // An installed datapack can disappear when the world or chunk is reloaded.
+        CompoundTag suspended = table.getUpdateTag(level.registryAccess());
+        suspended.putString("recipe", "tconstrict:unavailable_casting");
+        table.loadWithComponents(suspended, level.registryAccess());
+        helper.assertTrue(tank.fill(iron, FluidAction.EXECUTE) == 0 && tank.getFluidInTank(0).getAmount() == 37,
+            "Suspended casting must keep all metal without accepting stale refills");
+        table.setItem(CastingBlockEntity.INPUT, ItemStack.EMPTY);
+        table.setItem(CastingBlockEntity.INPUT, new ItemStack(TinkerSmeltery.nuggetCast.get()));
+        for (int tick = 0; tick < 30; tick++) {
+            CastingBlockEntity.SERVER_TICKER.tick(level, pos, table.getBlockState(), table);
+        }
+        helper.assertTrue(table.getItem(CastingBlockEntity.OUTPUT).isEmpty() && tank.getFluidInTank(0).getAmount() == 37,
+            "A 10 mB cast must not silently consume 37 mB");
+        table.setItem(CastingBlockEntity.INPUT, new ItemStack(TinkerSmeltery.ingotCast.get()));
+        CompoundTag before = table.getUpdateTag(level.registryAccess());
+        helper.assertTrue(tank.fill(iron, FluidAction.SIMULATE) == 53 && before.equals(table.getUpdateTag(level.registryAccess())),
+            "Simulated refill must not write to a partial cast");
+        helper.assertTrue(tank.fill(iron, FluidAction.EXECUTE) == 53 && table.getTimer() == 0, "Only top up the existing metal");
+        helper.runAfterDelay(70, () -> {
+            helper.assertTrue(table.getItem(CastingBlockEntity.OUTPUT).is(Items.IRON_INGOT)
+                && table.getItem(CastingBlockEntity.INPUT).is(TinkerSmeltery.ingotCast.get())
+                && tank.getFluidInTank(0).isEmpty(), "Expected one ingot, retained cast and no remainder");
+            helper.succeed();
+        });
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
@@ -4548,7 +5658,7 @@ public final class TConstrictGameTests {
                 + TinkerItemDisplays.CASTING_TABLE + ", serialized=" + TinkerItemDisplays.CASTING_TABLE.getSerializedName()
                 + ", modded=" + TinkerItemDisplays.CASTING_TABLE.isModded() + ", fallback=" + TinkerItemDisplays.CASTING_TABLE.fallback());
 
-        Player player = helper.makeMockServerPlayerInLevel();
+        Player player = serverPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(TinkerSmeltery.ingotCast.get()));
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(tablePos), Direction.UP, tablePos, false);
         var interaction = level.getBlockState(tablePos).useItemOn(player.getItemInHand(InteractionHand.MAIN_HAND), level, player, InteractionHand.MAIN_HAND, hit);
@@ -4633,7 +5743,7 @@ public final class TConstrictGameTests {
             helper.assertTrue(table.getRecipeOutput().is(Items.IRON_INGOT),
                 "Casting table must keep the matched ingot recipe for later completion; " + state);
 
-            Player player = helper.makeMockServerPlayerInLevel();
+            Player player = serverPlayer(helper);
             level.getBlockState(tablePos).useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(tablePos), Direction.UP, tablePos, false));
             helper.assertTrue(table.getItem(CastingBlockEntity.INPUT).is(TinkerSmeltery.ingotCast.get()),
                 "Right-clicking a partially filled casting table must not pick up or replace the cast; " + state

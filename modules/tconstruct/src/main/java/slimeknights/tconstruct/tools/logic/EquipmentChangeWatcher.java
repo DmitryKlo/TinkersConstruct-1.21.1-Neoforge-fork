@@ -8,7 +8,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.capabilities.EntityCapability;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
@@ -24,7 +27,6 @@ import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import javax.annotation.Nullable;
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Capability to make it easy for modifiers to store common data on the player, primarily used for armor
@@ -38,7 +40,11 @@ public class EquipmentChangeWatcher {
   public static final EntityCapability<PlayerLastEquipment, Void> CAPABILITY = EntityCapability.createVoid(ID, PlayerLastEquipment.class);
 
   /** Client-side equipment watchers keyed by player */
-  private static final Map<Player, PlayerLastEquipment> WATCHERS = new WeakHashMap<>();
+  private static final AttachmentType<PlayerLastEquipment> WATCHERS = AttachmentType.builder(holder -> new PlayerLastEquipment((Player) holder)).build();
+
+  public static void registerAttachment(RegisterEvent event) {
+    event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ID, () -> WATCHERS);
+  }
 
   /** Registers this capability */
   public static void register() {
@@ -52,7 +58,7 @@ public class EquipmentChangeWatcher {
   public static void registerCapabilities(RegisterCapabilitiesEvent event) {
     event.registerEntity(CAPABILITY, EntityType.PLAYER, (player, ctx) -> {
       if (player.level().isClientSide) {
-        return WATCHERS.computeIfAbsent(player, PlayerLastEquipment::new);
+        return player.getData(WATCHERS);
       }
       return null;
     });

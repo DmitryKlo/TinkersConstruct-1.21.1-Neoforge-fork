@@ -4,12 +4,12 @@ import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator;
-import slimeknights.tconstruct.common.recipe.RecipeCacheInvalidator.DuelSidedListener;
+import slimeknights.tconstruct.common.recipe.ActiveRecipeCache;
 import slimeknights.tconstruct.library.materials.IMaterialRegistry;
 import slimeknights.tconstruct.library.materials.MaterialRegistry;
 import slimeknights.tconstruct.library.materials.definition.MaterialId;
 import slimeknights.tconstruct.library.materials.definition.MaterialVariantId;
+import slimeknights.tconstruct.library.recipe.casting.material.MaterialFluidRecipe;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -20,132 +20,125 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** Cache of details related to materials */
 public class MaterialRecipeCache {
-  /** Full list of recipes in the cache */
-  private static final List<MaterialRecipe> RECIPES = new ArrayList<>();
-  /** Lookup from item ID to recipe */
-  private static final Map<Item, MaterialRecipe> RECIPE_BY_ITEM = new ConcurrentHashMap<>();
-  /** Lookup from material variant ID to recipe */
-  private static final Multimap<MaterialVariantId, MaterialRecipe> RECIPES_BY_MATERIAL = HashMultimap.create();
-  /** Map from material variant ID to item stack list for display */
-  private static final Map<MaterialVariantId, List<ItemStack>> ITEMS_BY_MATERIAL = new ConcurrentHashMap<>();
+  private static final class Index {
+    final List<MaterialRecipe> recipes = new ArrayList<>();
+    final Map<Item,List<MaterialRecipe>> candidates = new ConcurrentHashMap<>();
+    final Multimap<MaterialVariantId,MaterialRecipe> byMaterial = HashMultimap.create();
+    final Map<MaterialVariantId,List<ItemStack>> items = new ConcurrentHashMap<>();
+    final Multimap<MaterialId,MaterialVariantId> variants = HashMultimap.create();
+    @Nullable List<MaterialVariantId> sorted;
 
-  /** Mapping from material ID to all variants for the material */
-  private static final Multimap<MaterialId, MaterialVariantId> KNOWN_VARIANTS = HashMultimap.create();
-  /** List of all material variants in sorted order. See also {@link IMaterialRegistry#getVisibleMaterials()} */
-  @Nullable
-  private static List<MaterialVariantId> SORTED_VARIANTS = null;
-
-  /** Listener for clearing the cache */
-  private static final DuelSidedListener LISTENER = RecipeCacheInvalidator.addDuelSidedListener(() -> {
-    RECIPES.clear();
-    RECIPE_BY_ITEM.clear();
-    RECIPES_BY_MATERIAL.clear();
-    ITEMS_BY_MATERIAL.clear();
-    KNOWN_VARIANTS.clear();
-    SORTED_VARIANTS = null;
-  });
-
-  /** Registers a recipe with the cache */
-  public static void registerRecipe(MaterialRecipe recipe) {
-    if (recipe.getValue() > 0) {
-      // ensure c ache does not need to be cleared
-      LISTENER.checkClear();
-      // add recipe for item lookup; too early to resolve ingredient
-      RECIPES.add(recipe);
-      // mark the variant as known
-      MaterialVariantId variant = recipe.getMaterial().getVariant();
-      addKnownVariant(variant);
-      // add lookup for the variant
-      RECIPES_BY_MATERIAL.put(variant, recipe);
+    void add(MaterialRecipe recipe) {
+      if (recipe.getValue() > 0) {
+        recipes.add(recipe);
+        MaterialVariantId variant = recipe.getMaterial().getVariant();
+        variants.put(variant.getId(), variant);
+        byMaterial.put(variant, recipe);
+      }
     }
-  }
 
-  /**
-   * Locates a recipe by stack
-   * @param stack  Stack to check
-   * @return Recipe, or {@link MaterialRecipe#EMPTY} if no match.
-   */
-  public static MaterialRecipe findRecipe(ItemStack stack) {
-    if (stack.isEmpty()) {
-      return MaterialRecipe.EMPTY;
-    }
-    return RECIPE_BY_ITEM.computeIfAbsent(stack.getItem(), item -> {
-      for (MaterialRecipe recipe : RECIPES) {
-        if (recipe.getIngredient().test(stack)) {
-          return recipe;
+    // A custom ingredient can match two stacks of the same item differently. Keep its
+    // position in the recipe order and only stop after the first unconditional match.
+    List<MaterialRecipe> candidates(Item item) {
+      ItemStack stack = new ItemStack(item);
+      List<MaterialRecipe> applicable = new ArrayList<>();
+      for (MaterialRecipe recipe : recipes) {
+        if (!recipe.getIngredient().isSimple()) {
+          applicable.add(recipe);
+        } else if (recipe.getIngredient().test(stack)) {
+          applicable.add(recipe);
+          break;
         }
       }
-      return MaterialRecipe.EMPTY;
-    });
-  }
-
-  /** Gets a list of all material recipes */
-  public static Collection<MaterialRecipe> getAllRecipes() {
-    return RECIPES;
-  }
-
-  /** Gets all recipes for the given material variant */
-  public static Collection<MaterialRecipe> getRecipes(MaterialVariantId variant) {
-    return RECIPES_BY_MATERIAL.get(variant);
-  }
-
-  /** Cache lookup function for items by materials */
-  private static final Function<MaterialVariantId,List<ItemStack>> GET_ITEMS_BY_MATERIAL = variant ->
-    getRecipes(variant).stream().flatMap(r -> {
-      Stream<ItemStack> stacks = Arrays.stream(r.getIngredient().getItems());
-      // if we need multiple, increase the stack size of the display stacks
-      if (r.needed > r.value) {
-        int size = (r.needed + r.value - 1) / r.value;
-        stacks = stacks.map(stack -> stack.copyWithCount(size));
-      }
-      return stacks;
-    }).toList();
-
-  /** Gets all recipes for the given material variant */
-  public static List<ItemStack> getItems(MaterialVariantId variant) {
-    return ITEMS_BY_MATERIAL.computeIfAbsent(variant, GET_ITEMS_BY_MATERIAL);
-  }
-
-
-  /* Material variants */
-
-  /** Registers a material variant for the lookups. */
-  public static void addKnownVariant(MaterialVariantId variant) {
-    LISTENER.checkClear();
-    KNOWN_VARIANTS.put(variant.getId(), variant);
-    // null cache of sorted variants as its outdated now
-    SORTED_VARIANTS = null;
-  }
-
-  /** Gets a list of known material variants for the given material ID */
-  public static Collection<MaterialVariantId> getVariants(MaterialId materialId) {
-    Collection<MaterialVariantId> variants = KNOWN_VARIANTS.get(materialId);
-    if (variants.isEmpty()) {
-      return List.of(materialId);
+      return applicable;
     }
-    return Collections.unmodifiableCollection(variants);
+
+    List<ItemStack> items(MaterialVariantId variant) {
+      return byMaterial.get(variant).stream().flatMap(r -> {
+        Stream<ItemStack> stacks = Arrays.stream(r.getIngredient().getItems());
+        // if we need multiple, increase the stack size of the display stacks
+        if (r.needed > r.value) {
+          int size = (r.needed + r.value - 1) / r.value;
+          stacks = stacks.map(stack -> stack.copyWithCount(size));
+        }
+        return stacks;
+      }).toList();
+    }
+  }
+
+  private static final ActiveRecipeCache<Index> CACHE = new ActiveRecipeCache<>(recipes -> {
+    Index index = new Index();
+    for (var holder : recipes) {
+      if (holder.value() instanceof MaterialRecipe recipe) {
+        index.add(recipe);
+      } else if (holder.value() instanceof MaterialFluidRecipe recipe) {
+        var variant = recipe.getOutput().getVariant();
+        index.variants.put(variant.getId(), variant);
+      }
+    }
+    return index;
+  });
+
+  /** Registers an additional recipe for the current set. */
+  public static void registerRecipe(MaterialRecipe recipe) {
+    Index index = CACHE.get();
+    index.add(recipe);
+    index.candidates.clear();
+    index.items.clear();
+    index.sorted = null;
+  }
+
+  /** Locates the first matching material, or {@link MaterialRecipe#EMPTY}. */
+  public static MaterialRecipe findRecipe(ItemStack stack) {
+    if (!stack.isEmpty()) {
+      Index index = CACHE.get();
+      for (MaterialRecipe recipe : index.candidates.computeIfAbsent(stack.getItem(), index::candidates)) {
+        if (recipe.getIngredient().test(stack)) return recipe;
+      }
+    }
+    return MaterialRecipe.EMPTY;
+  }
+
+  public static Collection<MaterialRecipe> getAllRecipes() {
+    return Collections.unmodifiableList(CACHE.get().recipes);
+  }
+
+  public static Collection<MaterialRecipe> getRecipes(MaterialVariantId variant) {
+    return Collections.unmodifiableCollection(CACHE.get().byMaterial.get(variant));
+  }
+
+  public static List<ItemStack> getItems(MaterialVariantId variant) {
+    Index index = CACHE.get();
+    return index.items.computeIfAbsent(variant, index::items);
+  }
+
+  public static void addKnownVariant(MaterialVariantId variant) {
+    Index index = CACHE.get();
+    index.variants.put(variant.getId(), variant);
+    index.sorted = null;
+  }
+
+  public static Collection<MaterialVariantId> getVariants(MaterialId materialId) {
+    Collection<MaterialVariantId> variants = CACHE.get().variants.get(materialId);
+    return variants.isEmpty() ? List.of(materialId) : Collections.unmodifiableCollection(variants);
   }
 
   /** Gets a sorted list of all known material variants */
   public static List<MaterialVariantId> getAllVariants() {
-    if (SORTED_VARIANTS == null) {
+    Index index = CACHE.get();
+    if (index.sorted == null) {
       Comparator<MaterialVariantId> variantSorter = Comparator.comparing(MaterialVariantId::getVariant);
-      SORTED_VARIANTS = MaterialRegistry.getInstance().getVisibleMaterials().stream()
+      index.sorted = MaterialRegistry.getInstance().getVisibleMaterials().stream()
         .flatMap(material -> {
-          // if no variants are registered, just list the material itself; useful for uncraftable materials
           MaterialId id = material.getIdentifier();
-          Collection<MaterialVariantId> variants = KNOWN_VARIANTS.get(id);
-          if (variants.isEmpty()) {
-            return Stream.of(id);
-          }
-          return variants.stream().sorted(variantSorter);
+          Collection<MaterialVariantId> variants = index.variants.get(id);
+          return variants.isEmpty() ? Stream.of(id) : variants.stream().sorted(variantSorter);
         }).toList();
     }
-    return SORTED_VARIANTS;
+    return index.sorted;
   }
 }

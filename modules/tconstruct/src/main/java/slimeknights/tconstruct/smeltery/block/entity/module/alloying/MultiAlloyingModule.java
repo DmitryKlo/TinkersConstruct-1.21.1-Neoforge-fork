@@ -8,6 +8,7 @@ import slimeknights.tconstruct.library.recipe.alloying.IAlloyTank;
 import slimeknights.tconstruct.library.recipe.alloying.IMutableAlloyTank;
 
 import javax.annotation.Nullable;
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -23,6 +24,7 @@ public class MultiAlloyingModule implements IAlloyingModule {
   /** List of recipes that succeeded last time in {@link #doAlloy()}, only these will be used for the next iteration */
   @Nullable
   private List<AlloyRecipe> lastRecipes;
+  private WeakReference<Object> recipeSet = new WeakReference<>(null);
 
   /** Predicates for common behaviors */
   private final Predicate<AlloyRecipe> canPerform, performRecipe;
@@ -47,8 +49,10 @@ public class MultiAlloyingModule implements IAlloyingModule {
    * @return  List of recipes that match the tank
    */
   private List<AlloyRecipe> getRecipes() {
-    if (lastRecipes == null) {
-      Level level = getLevel();
+    Level level = getLevel();
+    var active = level.getRecipeManager().getRecipes();
+    if (lastRecipes == null || !recipeSet.refersTo(active)) {
+      recipeSet = new WeakReference<>(active);
       lastRecipes = level.getRecipeManager().getAllRecipesFor(TinkerRecipeTypes.ALLOYING.get()).stream()
         .map(holder -> holder.value())
         .filter(recipe -> recipe.matches(alloyTank, level))

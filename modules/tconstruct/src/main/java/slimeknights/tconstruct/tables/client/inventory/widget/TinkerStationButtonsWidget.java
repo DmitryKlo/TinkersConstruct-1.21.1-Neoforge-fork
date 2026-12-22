@@ -13,7 +13,11 @@ public class TinkerStationButtonsWidget extends SideButtonsWidgetPaged<SlotButto
   public static final int METAL_STYLE = 1;
 
   public TinkerStationButtonsWidget(TinkerStationScreen parent, int leftPos, int topPos, List<StationSlotLayout> layouts, int style) {
-    super(parent, leftPos, topPos, TinkerStationScreen.COLUMN_COUNT, rowsForCount(TinkerStationScreen.COLUMN_COUNT, layouts.size()),
+    this(parent, leftPos, topPos, layouts, style, TinkerStationScreen.COLUMN_COUNT);
+  }
+
+  public TinkerStationButtonsWidget(TinkerStationScreen parent, int leftPos, int topPos, List<StationSlotLayout> layouts, int style, int columns) {
+    super(parent, leftPos, topPos, columns, rowsForCount(columns, layouts.size()),
       SlotButtonItem.WIDTH, SlotButtonItem.HEIGHT);
 
     // Logic to run when a button is pressed

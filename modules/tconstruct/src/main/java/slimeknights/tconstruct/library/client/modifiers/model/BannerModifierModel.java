@@ -40,7 +40,10 @@ public record BannerModifierModel(@Nullable ResourceLocation smallPrefix, @Nulla
 
   @Override
   public void validate(Function<Material, TextureAtlasSprite> spriteGetter) {
-    // Banner texture roots are private vanilla state in 1.21; resolve concrete patterns lazily while rendering.
+    if (Config.CLIENT.logMissingModifierTextures.get()) {
+      if (smallPrefix != null) spriteGetter.apply(ModifierModel.blockAtlas(smallPrefix.withSuffix("base")));
+      if (largePrefix != null) spriteGetter.apply(ModifierModel.blockAtlas(largePrefix.withSuffix("base")));
+    }
   }
 
   @Override
@@ -50,7 +53,8 @@ public record BannerModifierModel(@Nullable ResourceLocation smallPrefix, @Nulla
 
   @Override
   public void addQuads(IToolStackView tool, ModifierEntry modifier, Function<Material, TextureAtlasSprite> spriteGetter, Transformation transforms, boolean isLarge, int startTintIndex, Consumer<Collection<BakedQuad>> quadConsumer, @Nullable ItemLayerPixels pixels) {
-    ResourceLocation prefix = isLarge ? largePrefix : smallPrefix;
+    ResourceLocation prefix = isLarge || smallPrefix == null ? largePrefix : smallPrefix;
+    if (prefix == null) prefix = smallPrefix;
     if (prefix != null) {
       IModDataView modData = tool.getPersistentData();
       ResourceLocation key = BannerModule.patternKey(modifier.getId());
@@ -59,13 +63,15 @@ public record BannerModifierModel(@Nullable ResourceLocation smallPrefix, @Nulla
         List<BakedQuad> quads = new ArrayList<>(list.size());
         // iterate all patterns
         for (int i = 0; i < list.size(); i++) {
-          // patterns are stored as short strings for some reason, for consistency we also store as hashes
-          // map that back to the pattern
           CompoundTag tag = list.getCompound(i);
-          ResourceLocation pattern = ResourceLocation.tryParse(tag.getString(BannerModule.KEY_PATTERN));
+          ResourceLocation pattern = BannerModule.getPattern(tag);
           int color = tag.getInt(BannerModule.KEY_COLOR);
           if (pattern != null) {
-            TextureAtlasSprite sprite = spriteGetter.apply(ModifierModel.blockAtlas(prefix.withSuffix(MaterialRenderInfo.getSuffix(pattern))));
+            String suffix = MaterialRenderInfo.getSuffix(pattern);
+            TextureAtlasSprite sprite = spriteGetter.apply(ModifierModel.blockAtlas(prefix.withSuffix(suffix)));
+            if (MissingTextureAtlasSprite.getLocation().equals(sprite.contents().name()) && prefix == smallPrefix && largePrefix != null) {
+              sprite = spriteGetter.apply(ModifierModel.blockAtlas(largePrefix.withSuffix(suffix)));
+            }
             // skip if sprite is missing - deals with modded patterns that we haven't made textures for
             if (!MissingTextureAtlasSprite.getLocation().equals(sprite.contents().name())) {
               quads.add(MantleItemLayerModel.getQuadForGui(color, -1, sprite, transforms, 0));

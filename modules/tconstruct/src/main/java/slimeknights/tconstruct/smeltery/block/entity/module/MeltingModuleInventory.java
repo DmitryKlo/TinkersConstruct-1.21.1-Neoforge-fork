@@ -1,5 +1,6 @@
 package slimeknights.tconstruct.smeltery.block.entity.module;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -9,8 +10,8 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
 import slimeknights.mantle.block.entity.MantleBlockEntity;
+import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.recipe.melting.IMeltingContainer.IOreRate;
 import slimeknights.tconstruct.library.recipe.melting.IMeltingRecipe;
 
@@ -32,6 +33,8 @@ public class MeltingModuleInventory implements IItemHandlerModifiable {
   private static final String TAG_SLOT = "slot";
   private static final String TAG_ITEMS = "items";
   private static final String TAG_SIZE = "size";
+  private static final String TAG_UNRESOLVED = "unresolved";
+  private ListTag unresolved = new ListTag();
 
   /** Parent tile entity */
   private final MantleBlockEntity parent;
@@ -156,9 +159,7 @@ public class MeltingModuleInventory implements IItemHandlerModifiable {
     if (strictSize) {
       throw new IllegalStateException("Cannot resize this melting module inventory");
     }
-    if (newSize > MAX_SIZE) {
-      newSize = MAX_SIZE;
-    }
+    newSize = Math.clamp(newSize, 0, MAX_SIZE);
     // nothing to do
     if (newSize == modules.length) {
       return;
@@ -307,54 +308,89 @@ public class MeltingModuleInventory implements IItemHandlerModifiable {
     }
   }
 
+  public CompoundTag writeToTag() {
+    return writeToTag(parent.serializationRegistries());
+  }
+
+  public void readFromTag(CompoundTag nbt) {
+    readFromTag(nbt, parent.serializationRegistries(), modules.length > 0 && nbt.contains(TAG_SIZE, Tag.TAG_BYTE));
+  }
+
   /**
    * Writes this module to Tag
    * @return  Module in Tag
    */
-  public CompoundTag writeToTag() {
+  public CompoundTag writeToTag(HolderLookup.Provider registries) {
     CompoundTag nbt = new CompoundTag();
     ListTag list = new ListTag();
     for (int i = 0; i < modules.length; i++) {
       if (modules[i] != null && !modules[i].getStack().isEmpty()) {
-        CompoundTag moduleTag = modules[i].writeToTag();
-        moduleTag.putByte(TAG_SLOT, (byte)i);
+        CompoundTag moduleTag = modules[i].writeToTag(registries);
+        moduleTag.putInt(TAG_SLOT, i);
         list.add(moduleTag);
       }
     }
     if (!list.isEmpty()) {
       nbt.put(TAG_ITEMS, list);
     }
-    nbt.putByte(TAG_SIZE, (byte)modules.length);
+    nbt.putInt(TAG_SIZE, modules.length);
+    if (!unresolved.isEmpty()) {
+      nbt.put(TAG_UNRESOLVED, unresolved.copy());
+    }
     return nbt;
   }
 
-  /**
-   * Reads this inventory from Tag
-   * @param nbt  Tag compound
-   */
-  public void readFromTag(CompoundTag nbt) {
-    if (!strictSize) {
-      int newSize = nbt.getByte(TAG_SIZE) & 255;
-      if (newSize != modules.length) {
-        modules = Arrays.copyOf(modules, newSize);
-      }
+  /** Old saves used unsigned bytes for both indices and size. */
+  private static int readIndex(CompoundTag tag, String key) {
+    if (tag.contains(key, Tag.TAG_BYTE)) {
+      return Byte.toUnsignedInt(tag.getByte(key));
     }
-    // remove old data
-    for (MeltingModule module : modules) {
-      if (module != null) {
-        module.setStack(ItemStack.EMPTY);
-      }
-    }
+    return tag.contains(key, Tag.TAG_INT) ? tag.getInt(key) : -1;
+  }
 
+  /** A restored multiblock already knows its actual size, even when the stored byte wrapped. */
+  public void readFromTag(CompoundTag nbt, HolderLookup.Provider registries, boolean hasStructure) {
+    int size = modules.length;
+    if (!strictSize && !hasStructure) {
+      size = Math.clamp(readIndex(nbt, TAG_SIZE), 0, MAX_SIZE);
+    }
+    modules = Arrays.copyOf(modules, size);
+    unresolved = nbt.getList(TAG_UNRESOLVED, Tag.TAG_COMPOUND).copy();
+    // Preserve module instances tracked by an open menu, without sending slot updates during load.
+    for (MeltingModule module : modules) {
+      if (module != null) module.clear();
+    }
     ListTag list = nbt.getList(TAG_ITEMS, Tag.TAG_COMPOUND);
+    int previous = -1;
+    int lastLegacySlot = -1;
     for (int i = 0; i < list.size(); i++) {
       CompoundTag item = list.getCompound(i);
-      if (item.contains(TAG_SLOT, Tag.TAG_BYTE)) {
-        int slot = item.getByte(TAG_SLOT) & 255;
-        if (validSlot(slot)) {
-          getModule(slot).readFromTag(item);
-        }
+      int slot = readIndex(item, TAG_SLOT);
+      boolean legacy = item.contains(TAG_SLOT, Tag.TAG_BYTE) && size > 256;
+      if (legacy) {
+        // Legacy records were emitted in ascending order. Unwrap each rollover instead of
+        // overwriting a previous stack. Empty 256-slot pages cannot be inferred.
+        slot += ((previous + 256 - slot) / 256) * 256;
       }
+      if (validSlot(slot) && getStackInSlot(slot).isEmpty()) {
+        getModule(slot).readFromTag(item, registries);
+        if (!getStackInSlot(slot).isEmpty()) {
+          previous = slot;
+          if (legacy) lastLegacySlot = slot;
+          continue;
+        }
+        // Progress-only entries from older builds do not represent an item.
+        if (!item.contains("id")) continue;
+      }
+      // Keep malformed or conflicting entries recoverable instead of silently losing one.
+      unresolved.add(item.copy());
+    }
+    if (lastLegacySlot >= 0 && lastLegacySlot + 256 < size && !parent.isClient()) {
+      TConstruct.LOG.warn("Ambiguous legacy byte slots at {}: restored stacks in order to the earliest matching slots of {}",
+                          parent.getBlockPos(), size);
+    }
+    if (!unresolved.isEmpty() && !parent.isClient()) {
+      TConstruct.LOG.warn("Preserved {} unresolved melting inventory records at {} in {}", unresolved.size(), parent.getBlockPos(), TAG_UNRESOLVED);
     }
   }
 

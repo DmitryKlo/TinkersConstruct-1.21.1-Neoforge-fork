@@ -1,7 +1,6 @@
 package slimeknights.tconstruct.library.tools.item.ranged;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -79,6 +78,7 @@ public class ModifiableBowItem extends ModifiableLauncherItem {
   }
 
   @Override
+  @Deprecated // Required by ProjectileWeaponItem in 1.21.1; callers use the stack-aware overload.
   public Predicate<ItemStack> getAllSupportedProjectiles() {
     return ProjectileWeaponItem.ARROW_ONLY;
   }
@@ -112,7 +112,7 @@ public class ModifiableBowItem extends ModifiableLauncherItem {
     // locate ammo as requested by the item properties
     // if we have ballista capabilities, use the broader predicate
     boolean isBallista = isBallista(tool);
-    ItemStack ammo = BowAmmoModifierHook.getAmmo(tool, bow, player, isBallista ? getSupportedBallistaAmmo() : getSupportedHeldProjectiles());
+    ItemStack ammo = BowAmmoModifierHook.getAmmo(tool, bow, player, isBallista ? getSupportedBallistaAmmo() : getSupportedHeldProjectiles(bow));
     // ask forge if it has any different opinions
     InteractionResultHolder<ItemStack> override = EventHooks.onArrowNock(bow, level, player, hand, !ammo.isEmpty());
     if (override != null) {
@@ -132,7 +132,7 @@ public class ModifiableBowItem extends ModifiableLauncherItem {
     // store either ammo or boolean as requested
     if (!ammo.isEmpty()) {
       if (storeDrawingItem) {
-        tool.getPersistentData().put(KEY_DRAWBACK_AMMO, ammo.save(RegistryAccess.EMPTY, new CompoundTag()));
+        tool.getPersistentData().put(KEY_DRAWBACK_AMMO, ammo.save(level.registryAccess(), new CompoundTag()));
       } else {
         // boolean is enough to get detected by the property override, but won't bother the model
         tool.getPersistentData().putBoolean(KEY_DRAWBACK_AMMO, true);
@@ -177,8 +177,8 @@ public class ModifiableBowItem extends ModifiableLauncherItem {
     Predicate<ItemStack> ammoPredicate = switch (tool.getPersistentData().getInt(KEY_BALLISTA)) {
       case FLAG_BALLISTA_HELD -> null; // main hand comes via an event, we just call the hook for merging
       case FLAG_BALLISTA_QUIVER -> BALLISTA_ONLY;
-      case FLAG_NO_BALLISTA -> getSupportedHeldProjectiles();
-      default -> isBallista(tool) ? getSupportedBallistaAmmo() : getSupportedHeldProjectiles();
+      case FLAG_NO_BALLISTA -> getSupportedHeldProjectiles(bow);
+      default -> isBallista(tool) ? getSupportedBallistaAmmo() : getSupportedHeldProjectiles(bow);
     };
     ItemStack foundAmmo = BowAmmoModifierHook.getAmmo(tool, bow, living, ammoPredicate);
     boolean hasAmmo = !foundAmmo.isEmpty() || creative && !tool.getVolatileData().getBoolean(BowAmmoModifierHook.SKIP_INVENTORY_AMMO);

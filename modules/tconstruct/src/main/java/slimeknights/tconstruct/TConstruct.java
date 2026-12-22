@@ -61,8 +61,15 @@ import slimeknights.tconstruct.common.network.TinkerNetwork;
 import slimeknights.tconstruct.common.json.ConfigEnabledCondition;
 import slimeknights.tconstruct.fluids.TinkerFluids;
 import slimeknights.tconstruct.gadgets.TinkerGadgets;
+import slimeknights.tconstruct.gadgets.capability.PiggybackCapability;
 import slimeknights.tconstruct.library.TinkerItemDisplays;
+import slimeknights.tconstruct.library.json.condition.TagDifferencePresentCondition;
+import slimeknights.tconstruct.library.json.condition.TagIntersectionPresentCondition;
+import slimeknights.tconstruct.library.json.condition.TagNotEmptyCondition;
 import slimeknights.tconstruct.library.materials.MaterialRegistry;
+import slimeknights.tconstruct.library.tools.capability.EntityModifierCapability;
+import slimeknights.tconstruct.library.tools.capability.PersistentDataCapability;
+import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability;
 import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability.ComputableDataKey;
 import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability.TinkerDataKey;
 import slimeknights.tconstruct.library.tools.definition.ToolDefinitionLoader;
@@ -78,6 +85,7 @@ import slimeknights.tconstruct.smeltery.TinkerSmeltery;
 import slimeknights.tconstruct.tables.TinkerTables;
 import slimeknights.tconstruct.tools.TinkerModifiers;
 import slimeknights.tconstruct.tools.TinkerTools;
+import slimeknights.tconstruct.tools.logic.EquipmentChangeWatcher;
 import slimeknights.tconstruct.world.TinkerStructures;
 import slimeknights.tconstruct.world.TinkerWorld;
 import slimeknights.tconstruct.world.data.WorldgenProvider;
@@ -103,6 +111,13 @@ public class TConstruct {
   private static final DeferredRegister<MapCodec<? extends ICondition>> CONDITION_CODECS = DeferredRegister.create(NeoForgeRegistries.Keys.CONDITION_CODECS, MOD_ID);
   public static final DeferredHolder<MapCodec<? extends ICondition>, MapCodec<ConfigEnabledCondition>> CONFIG_CONDITION = CONDITION_CODECS.register("config", () -> ConfigEnabledCondition.CODEC);
 
+  @SuppressWarnings("removal")
+  private static void registerLegacyConditions() {
+    CONDITION_CODECS.register("tag_intersection_present", () -> TagIntersectionPresentCondition.CODEC);
+    CONDITION_CODECS.register("tag_difference_present", () -> TagDifferencePresentCondition.CODEC);
+    CONDITION_CODECS.register("tag_not_empty", () -> TagNotEmptyCondition.CODEC);
+  }
+
   /* Instance of this mod, used for grabbing prototype fields */
   public static TConstruct instance;
 
@@ -127,11 +142,16 @@ public class TConstruct {
     bus.addListener(TConstruct::gatherData);
     bus.addListener(TinkerNetwork::registerPayloadHandlers);
     bus.addListener(EventPriority.NORMAL, false, RegisterEvent.class, Sounds::registerSounds);
+    bus.addListener(EntityModifierCapability::registerAttachment);
+    bus.addListener(PersistentDataCapability::registerAttachment);
+    bus.addListener(TinkerDataCapability::registerAttachment);
+    bus.addListener(EquipmentChangeWatcher::registerAttachment);
+    bus.addListener(PiggybackCapability::registerAttachment);
 
     // base
     bus.register(new TinkerCommons());
     bus.register(new TinkerMaterials());
-    bus.register(new TinkerEffects());
+    new TinkerEffects();
     bus.register(new TinkerGadgets());
     bus.register(new TinkerAttributes());
     // world
@@ -150,8 +170,10 @@ public class TConstruct {
     // init deferred registers
     TinkerModule.initRegisters(bus);
     TinkerNetwork.setup();
+    registerLegacyConditions();
     CONDITION_CODECS.register(bus);
     NeoForge.EVENT_BUS.addListener(TinkerFluids::registerBrewingRecipes);
+    NeoForge.EVENT_BUS.addListener(TinkerEffects::registerBrewingRecipes);
     TinkerTags.init();
     // init client logic
     if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -212,7 +234,7 @@ public class TConstruct {
 
     // other datagen
     generator.addProvider(server, new TConstructLootTableProvider(packOutput, lookupProvider));
-    generator.addProvider(server, new AdvancementsProvider(packOutput, lookupProvider, datapackRegistryProvider.getRegistryProvider()));
+    generator.addProvider(server, new AdvancementsProvider(packOutput, datapackRegistryProvider.getRegistryProvider()));
     generator.addProvider(server, new GlobalLootModifiersProvider(packOutput, lookupProvider));
     generator.addProvider(server, new LootTableInjectionProvider(packOutput));
     generator.addProvider(server, new ConfigurationDataProvider(packOutput));

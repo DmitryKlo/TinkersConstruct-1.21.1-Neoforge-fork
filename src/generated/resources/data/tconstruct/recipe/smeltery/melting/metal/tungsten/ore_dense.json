@@ -1,7 +1,18 @@
 {
   "neoforge:conditions": [
     {
-      "type": "neoforge:true"
+      "type": "neoforge:not",
+      "value": {
+        "type": "mantle:tag_filled",
+        "tag": "c:ingots/platinum"
+      }
+    },
+    {
+      "type": "mantle:tag_combination_filled",
+      "match": [
+        "c:ores/tungsten",
+        "c:ore_rates/dense"
+      ]
     }
   ],
   "type": "tconstruct:ore_melting",

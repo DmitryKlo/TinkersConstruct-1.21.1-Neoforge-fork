@@ -1,7 +1,6 @@
 package slimeknights.tconstruct.tools.recipe;
 
 import lombok.Getter;
-import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -10,7 +9,6 @@ import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
@@ -39,8 +37,6 @@ import slimeknights.tconstruct.tools.item.ModifierCrystalItem;
 
 import javax.annotation.Nullable;
 import java.util.List;
-import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -87,9 +83,8 @@ public class EnchantmentConvertingRecipe extends AbstractWorktableRecipe {
   }
 
   /** Gets the enchantment map from the given stack */
-  private Map<Enchantment,Integer> getEnchantments(ItemStack stack) {
-    ItemEnchantments enchantments = stack.getEnchantments();
-    return enchantments.entrySet().stream().collect(Collectors.toMap(entry -> entry.getKey().value(), Entry::getValue));
+  private ItemEnchantments getEnchantments(ItemStack stack) {
+    return EnchantmentHelper.getEnchantmentsForCrafting(stack);
   }
 
 
@@ -99,7 +94,7 @@ public class EnchantmentConvertingRecipe extends AbstractWorktableRecipe {
   public Component getDescription(@Nullable ITinkerableContainer inv) {
     // ensure we have at least one supported enchantment
     if (inv != null && getEnchantments(inv.getTinkerableStack()).entrySet().stream().noneMatch(entry -> {
-      Modifier modifier = ModifierManager.INSTANCE.get(entry.getKey());
+      Modifier modifier = ModifierManager.INSTANCE.get(entry.getKey().value());
       return modifier != null && modifierPredicate.matches(modifier.getModifierId());
     })) {
       return NO_ENCHANTMENT;
@@ -137,9 +132,9 @@ public class EnchantmentConvertingRecipe extends AbstractWorktableRecipe {
     if (inv != null) {
       // map all enchantments to an equal level modifier
       return getEnchantments(inv.getTinkerableStack()).entrySet().stream().map(entry -> {
-        Modifier modifier = ModifierManager.INSTANCE.get(entry.getKey());
+        Modifier modifier = ModifierManager.INSTANCE.get(entry.getKey().value());
         if (modifier != null && modifierPredicate.matches(modifier.getModifierId())) {
-          return new ModifierEntry(modifier, returnInput ? 1 : entry.getValue());
+          return new ModifierEntry(modifier, returnInput ? 1 : entry.getIntValue());
         }
         return null;
       }).filter(Objects::nonNull).distinct().toList();
@@ -200,21 +195,17 @@ public class EnchantmentConvertingRecipe extends AbstractWorktableRecipe {
       ItemStack current = inv.getTinkerableStack();
       // returnInput drops just 1 level of the enchantment
       // worth noting, its possible multiple match, if thats the case we just extract the first we find
-      Map<Enchantment,Integer> enchantments = getEnchantments(current);
-      for (Entry<Enchantment,Integer> entry : enchantments.entrySet()) {
-        Enchantment enchantment = entry.getKey();
-        Modifier enchantmentModifier = ModifierManager.INSTANCE.get(enchantment);
-        if (enchantmentModifier != null && enchantmentModifier.getId().equals(modifier)) {
-          int newLevel = entry.getValue() - 1;
-          if (newLevel <= 0) {
-            enchantments.remove(enchantment);
-          } else {
-            enchantments.put(enchantment, newLevel);
-          }
+      ItemEnchantments original = getEnchantments(current);
+      ItemEnchantments.Mutable remaining = new ItemEnchantments.Mutable(original);
+      for (var entry : original.entrySet()) {
+        Modifier mapped = ModifierManager.INSTANCE.get(entry.getKey().value());
+        if (mapped != null && mapped.getModifierId().equals(modifier)) {
+          remaining.set(entry.getKey(), entry.getIntValue() - 1);
           break;
         }
       }
 
+      ItemEnchantments enchantments = remaining.toImmutable();
       ItemStack unenchanted;
       if (matchBook && enchantments.isEmpty()) {
         unenchanted = new ItemStack(Items.BOOK);
@@ -222,12 +213,8 @@ public class EnchantmentConvertingRecipe extends AbstractWorktableRecipe {
           unenchanted.set(DataComponents.CUSTOM_NAME, current.getHoverName());
         }
       } else {
-        unenchanted = current.copy();
-        ItemEnchantments.Mutable mutable = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
-        for (Entry<Enchantment,Integer> enchantment : enchantments.entrySet()) {
-          mutable.set(Holder.direct(enchantment.getKey()), enchantment.getValue());
-        }
-        EnchantmentHelper.setEnchantments(unenchanted, mutable.toImmutable());
+        unenchanted = current.copyWithCount(1);
+        EnchantmentHelper.setEnchantments(unenchanted, enchantments);
       }
       inv.giveItem(unenchanted);
     }
@@ -268,7 +255,7 @@ public class EnchantmentConvertingRecipe extends AbstractWorktableRecipe {
       Set<ModifierId> modifiers = getMatchingModifiers().stream().map(ModifierEntry::getId).collect(Collectors.toSet());
       tools = ModifierManager.INSTANCE.getEquivalentEnchantments(modifiers::contains)
         .flatMap(enchantment -> IntStream.rangeClosed(1, enchantment.getMaxLevel())
-          .mapToObj(level -> EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Holder.direct(enchantment), level))))
+          .mapToObj(level -> EnchantedBookItem.createForEnchantment(new EnchantmentInstance(ModifierManager.INSTANCE.enchantmentHolder(enchantment), level))))
         .toList();
     }
     return tools;

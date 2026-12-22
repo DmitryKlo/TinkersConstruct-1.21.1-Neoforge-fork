@@ -168,9 +168,10 @@ public abstract class HeatingStructureMultiblock<T extends MantleBlockEntity & I
   @Override
   public boolean shouldUpdate(Level world, MultiblockStructureData structure, BlockPos pos, BlockState state) {
     if (structure.withinBounds(pos)) {
-      // if its a part of the structure, need to update if its not a valid smeltery block
+      // A valid replacement can still add or remove a tank, or require a new master.
       if (structure.contains(pos)) {
-        return !isValidBlock(state.getBlock());
+        return !isValidBlock(state.getBlock()) || !state.getOptionalValue(SearedBlock.IN_STRUCTURE).orElse(false)
+          || structure instanceof StructureData data && isValidTank(state.getBlock()) != data.getTanks().contains(pos);
       }
       // if not part of the actual structure, we only care if its a block that's not air in the inner section
       // in other words, ignore blocks added into the frame
@@ -251,13 +252,7 @@ public abstract class HeatingStructureMultiblock<T extends MantleBlockEntity & I
      * @return  Blocks in walls and floor
      */
     public int getPerimeterCount() {
-      BlockPos min = getMinInside();
-      BlockPos max = getMaxInside();
-      int dx = max.getX() - min.getX();
-      int dy = max.getY() - min.getY();
-      int dz = max.getZ() - min.getZ();
-      // 2 of the X and the Z wall, one of the floor
-      return (2 * (dx * dy) + 2 * (dy * dz) + (dx * dz));
+      return countShellBlocks();
     }
 
     @Override

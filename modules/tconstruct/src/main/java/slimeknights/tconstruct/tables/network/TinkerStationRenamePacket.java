@@ -9,7 +9,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import slimeknights.mantle.network.packet.IThreadsafePacket;
 import slimeknights.tconstruct.TConstruct;
-import slimeknights.tconstruct.tables.block.entity.table.TinkerStationBlockEntity;
 import slimeknights.tconstruct.tables.menu.TinkerStationContainerMenu;
 
 /** Packet to send to the server to update the name in the UI */
@@ -24,7 +23,7 @@ public class TinkerStationRenamePacket implements IThreadsafePacket {
   private final String name;
 
   public TinkerStationRenamePacket(FriendlyByteBuf buf) {
-    this.name = buf.readUtf(Short.MAX_VALUE);
+    this.name = buf.readUtf(TinkerStationContainerMenu.MAX_NAME_LENGTH);
   }
 
   @Override
@@ -40,10 +39,7 @@ public class TinkerStationRenamePacket implements IThreadsafePacket {
   @Override
   public void handleThreadsafe(IPayloadContext context) {
     if (context.player() instanceof ServerPlayer sender && sender.containerMenu instanceof TinkerStationContainerMenu station) {
-      TinkerStationBlockEntity tile = station.getTile();
-      if (tile != null) {
-        station.getTile().setItemName(name);
-      }
+      station.setItemName(name);
     }
   }
 }

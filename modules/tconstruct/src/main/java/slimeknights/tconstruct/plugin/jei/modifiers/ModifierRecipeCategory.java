@@ -21,6 +21,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import org.jetbrains.annotations.ApiStatus.Internal;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.library.client.GuiUtil;
@@ -235,7 +236,7 @@ public class ModifierRecipeCategory implements IRecipeCategory<IDisplayModifierR
   @Nullable
   @Override
   public ResourceLocation getRegistryName(IDisplayModifierRecipe recipe) {
-    return recipe.getRecipeId();
+    return RecipeHelper.getRecipeId(recipe, recipe.getRecipeId());
   }
 
 

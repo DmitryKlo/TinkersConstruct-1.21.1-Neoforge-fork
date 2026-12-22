@@ -155,7 +155,7 @@ public class ItemTagProvider extends ItemTagsProvider {
     this.tag(TinkerTags.Items.GUIDEBOOKS).addTag(TinkerTags.Items.TINKERS_GUIDES);
     this.tag(TinkerTags.Items.BOOKS).addTag(TinkerTags.Items.GUIDEBOOKS);
 
-    TagAppender<Item> slimeballs = this.tag(Tags.Items.SLIMEBALLS);
+    TagAppender<Item> slimeballs = this.tag(Tags.Items.SLIME_BALLS);
     TagAppender<Item> slimeballAmmo = this.tag(TinkerTags.Items.SLIMEBALL_AMMO);
     for (SlimeType type : SlimeType.values()) {
       slimeballs.addTag(type.getSlimeballTag());
@@ -164,14 +164,11 @@ public class ItemTagProvider extends ItemTagsProvider {
     TinkerCommons.slimeball.forEach((type, ball) -> this.tag(type.getSlimeballTag()).add(ball));
     this.tag(TinkerTags.Items.SLIMEBALL_AMMO).add(Items.MAGMA_CREAM);
 
-    // The 1.20 data set still contains forge metal tags. Keep those aliases
-    // populated alongside the NeoForge c tags so every migrated melting and
-    // casting recipe accepts the vanilla metal items.
-    addVanillaMetalTags("iron", Items.IRON_INGOT, Items.RAW_IRON, new Item[]{Items.IRON_ORE, Items.DEEPSLATE_IRON_ORE},
+    addVanillaMetalTags(Items.IRON_INGOT, Items.RAW_IRON, new Item[]{Items.IRON_ORE, Items.DEEPSLATE_IRON_ORE},
                         Tags.Items.INGOTS_IRON, Tags.Items.RAW_MATERIALS_IRON, Tags.Items.ORES_IRON);
-    addVanillaMetalTags("gold", Items.GOLD_INGOT, Items.RAW_GOLD, new Item[]{Items.GOLD_ORE, Items.DEEPSLATE_GOLD_ORE},
+    addVanillaMetalTags(Items.GOLD_INGOT, Items.RAW_GOLD, new Item[]{Items.GOLD_ORE, Items.DEEPSLATE_GOLD_ORE, Items.NETHER_GOLD_ORE},
                         Tags.Items.INGOTS_GOLD, Tags.Items.RAW_MATERIALS_GOLD, Tags.Items.ORES_GOLD);
-    addVanillaMetalTags("copper", Items.COPPER_INGOT, Items.RAW_COPPER, new Item[]{Items.COPPER_ORE, Items.DEEPSLATE_COPPER_ORE},
+    addVanillaMetalTags(Items.COPPER_INGOT, Items.RAW_COPPER, new Item[]{Items.COPPER_ORE, Items.DEEPSLATE_COPPER_ORE},
                         Tags.Items.INGOTS_COPPER, Tags.Items.RAW_MATERIALS_COPPER, Tags.Items.ORES_COPPER);
 
     this.tag(Tags.Items.INGOTS).add(TinkerSmeltery.searedBrick.get(), TinkerSmeltery.scorchedBrick.get(), TinkerToolParts.fakeIngot.get()).addTag(TinkerTags.Items.INGOTS_NETHERITE_SCRAP);
@@ -759,23 +756,11 @@ public class ItemTagProvider extends ItemTagsProvider {
     this.copy(metal.getBlockTag(), metal.getBlockItemTag());
   }
 
-  private void addVanillaMetalTags(String metal, Item ingot, Item raw, Item[] ores,
+  private void addVanillaMetalTags(Item ingot, Item raw, Item[] ores,
                                    TagKey<Item> ingotTag, TagKey<Item> rawTag, TagKey<Item> oreTag) {
-    TagKey<Item> forgeIngotTag = ItemTags.create(ResourceLocation.fromNamespaceAndPath("forge", "ingots/" + metal));
-    TagKey<Item> forgeRawTag = ItemTags.create(ResourceLocation.fromNamespaceAndPath("forge", "raw_materials/" + metal));
-    TagKey<Item> forgeOreTag = ItemTags.create(ResourceLocation.fromNamespaceAndPath("forge", "ores/" + metal));
-    this.tag(forgeIngotTag).add(ingot);
-    this.tag(forgeRawTag).add(raw);
-    this.tag(forgeOreTag).add(ores);
-    if (ingotTag != null) {
-      this.tag(ingotTag).add(ingot);
-    }
-    if (rawTag != null) {
-      this.tag(rawTag).add(raw);
-    }
-    if (oreTag != null) {
-      this.tag(oreTag).add(ores);
-    }
+    this.tag(ingotTag).add(ingot);
+    this.tag(rawTag).add(raw);
+    this.tag(oreTag).add(ores);
   }
 
   @SafeVarargs

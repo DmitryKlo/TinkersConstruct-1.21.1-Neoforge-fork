@@ -1,5 +1,6 @@
 package slimeknights.mantle.recipe.helper;
 
+import com.google.common.collect.MapMaker;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import net.minecraft.core.RegistryAccess;
@@ -11,8 +12,10 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import slimeknights.mantle.recipe.IMultiRecipe;
 
+import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -24,6 +27,16 @@ import java.util.stream.Stream;
 @SuppressWarnings({"WeakerAccess", "unused"})
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class RecipeHelper {
+  // Weak identity keys: equal recipes may have different holders, and /reload must free old sets.
+  private static final Map<Object,ResourceLocation> RECIPE_IDS = new MapMaker().weakKeys().makeMap();
+
+  public static void bindRecipeId(Object recipe, ResourceLocation id) {
+    RECIPE_IDS.put(recipe, id);
+  }
+
+  public static ResourceLocation getRecipeId(Object recipe, @Nullable ResourceLocation fallback) {
+    return RECIPE_IDS.getOrDefault(recipe, fallback);
+  }
 
   /* Recipe manager utils */
 
@@ -94,13 +107,24 @@ public class RecipeHelper {
           boolean m2 = r2 instanceof IMultiRecipe<?>;
           if (m1 && !m2) return 1;
           if (!m1 && m2) return -1;
-          // Recipes no longer carry IDs in 1.21; preserve the manager order once holders are flattened.
-          return 0;
+          ResourceLocation left = RECIPE_IDS.get(r1);
+          ResourceLocation right = RECIPE_IDS.get(r2);
+          return Comparator.nullsLast(ResourceLocation::compareTo).compare(left, right);
         })
         .flatMap((recipe) -> {
           // if its a multi recipe, extract child recipes and stream those
-          if (recipe instanceof IMultiRecipe<?>) {
-            return ((IMultiRecipe<?>)recipe).getRecipes(access).stream();
+          if (recipe instanceof IMultiRecipe<?> multi) {
+            var variants = multi.getRecipes(access);
+            ResourceLocation id = RECIPE_IDS.get(recipe);
+            if (id != null) {
+              for (int i = 0; i < variants.size(); i++) {
+                Object variant = variants.get(i);
+                if (variant != recipe) {
+                  bindRecipeId(variant, variants.size() == 1 ? id : id.withSuffix("/variant/" + i));
+                }
+              }
+            }
+            return variants.stream();
           }
           return Stream.of(recipe);
         })
@@ -119,6 +143,9 @@ public class RecipeHelper {
    * @return  List of flattened recipes from the manager
    */
   public static <I extends RecipeInput, T extends Recipe<I>, C> List<C> getJEIRecipes(RegistryAccess access, RecipeManager manager, RecipeType<T> type, Class<C> clazz) {
-    return getJEIRecipes(access, manager.getAllRecipesFor(type).stream().map(RecipeHolder::value), clazz);
+    return getJEIRecipes(access, manager.getAllRecipesFor(type).stream().map(holder -> {
+      bindRecipeId(holder.value(), holder.id());
+      return holder.value();
+    }), clazz);
   }
 }

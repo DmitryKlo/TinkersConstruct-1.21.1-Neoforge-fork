@@ -24,6 +24,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.fluids.FluidStack;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.client.GuiUtil;
 import slimeknights.tconstruct.library.recipe.FluidValues;
@@ -130,6 +131,6 @@ public abstract class AbstractCastingCategory implements IRecipeCategory<IDispla
   @Nullable
   @Override
   public ResourceLocation getRegistryName(IDisplayableCastingRecipe recipe) {
-    return recipe.getRecipeId();
+    return RecipeHelper.getRecipeId(recipe, recipe.getRecipeId());
   }
 }

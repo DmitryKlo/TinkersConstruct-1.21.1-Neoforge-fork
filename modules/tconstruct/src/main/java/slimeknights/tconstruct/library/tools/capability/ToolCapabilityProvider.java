@@ -40,12 +40,7 @@ public class ToolCapabilityProvider {
 
   /** Creates a lazy tool stack supplier that refreshes NBT on access */
   private static Supplier<ToolStack> createToolSupplier(ItemStack stack) {
-    Lazy<ToolStack> tool = Lazy.of(() -> {
-      ToolStack toolStack = ToolStack.from(stack);
-      toolStack.refreshTag(stack);
-      return toolStack;
-    });
-    return tool::get;
+    return Lazy.of(() -> ToolStack.from(stack));
   }
 
   @Nullable

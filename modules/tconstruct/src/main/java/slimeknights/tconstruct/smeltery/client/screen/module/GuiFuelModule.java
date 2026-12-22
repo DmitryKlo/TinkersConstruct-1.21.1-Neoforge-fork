@@ -38,8 +38,6 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
   private final FuelModule fuelModule;
   /** location to draw the tank */
   private final int x, y, width, height;
-  /** Location of the fluid for JEI */
-  private final Rect2i fluidLoc;
   /** location to draw the fire */
   private final int fireX, fireY;
   /** If true, UI has a fuel slot */
@@ -57,7 +55,6 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
     this.y = y;
     this.width = width;
     this.height = height;
-    this.fluidLoc = new Rect2i(x - 1, y - 1, width + 2, height + 2);
     this.fireX = fireX;
     this.fireY = fireY;
     this.hasFuelSlot = hasFuelSlot;
@@ -85,7 +82,7 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
 
   @Override
   public boolean isFluidHovered(int checkY) {
-    return checkY > (y + height) - getFluidHeight();
+    return checkY >= y + height - getFluidHeight() && checkY < y + height;
   }
 
 
@@ -98,7 +95,7 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
     int fuel = fuelModule.getFuel();
     int fuelQuality = fuelModule.getFuelQuality();
     if (fuel > 0 && fuelQuality > 0) {
-      fire.drawScaledYUp(graphics, fireX + screen.getGuiLeft(), fireY + screen.getGuiTop(), 14 * fuel / fuelQuality);
+      fire.drawScaledYUp(graphics, fireX + screen.getGuiLeft(), fireY + screen.getGuiTop(), GuiUtil.fluidPixels(fuel, fuelQuality, 14));
     }
 
     // draw tank second, it changes the image
@@ -171,10 +168,8 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
           tooltip = Collections.emptyList();
         }
       } else if (!fuelInfos.isEmpty()) {
-        FuelInfo hoveredFuel = getFuelInfoAt(checkY);
-        if (hoveredFuel == null) {
-          hoveredFuel = fuelInfo;
-        }
+        FuelSegment segment = getFuelSegment(checkY);
+        FuelInfo hoveredFuel = segment != null ? segment.info() : fuelInfo;
         FluidStack fluid = hoveredFuel.getFluid();
         tooltip = FluidTooltipHandler.getFluidTooltip(fluid, hoveredFuel.getTotalAmount());
         int temperature = hoveredFuel.getTemperature();
@@ -194,18 +189,20 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
   @Override
   @Nullable
   public FluidLocation getFluidUnderMouse(int checkX, int checkY) {
-    if (!hasFuelSlot && isHovered(checkX, checkY) && !fuelInfos.isEmpty()) {
-      FuelInfo hoveredFuel = getFuelInfoAt(checkY);
-      if (hoveredFuel != null) {
-        return new FluidLocation(hoveredFuel.getFluid(), fluidLoc);
+    if (!hasFuelSlot && checkX >= x && checkX < x + width && !fuelInfos.isEmpty()) {
+      FuelSegment segment = getFuelSegment(checkY);
+      if (segment != null) {
+        return new FluidLocation(segment.info().getFluid(), new Rect2i(x, segment.top(), width, segment.height()));
       }
     }
     return null;
   }
 
+  private record FuelSegment(FuelInfo info, int top, int height) {}
+
   /** Gets the fuel segment under the mouse */
   @Nullable
-  private FuelInfo getFuelInfoAt(int checkY) {
+  private FuelSegment getFuelSegment(int checkY) {
     if (fuelInfos.isEmpty()) {
       return null;
     }
@@ -214,8 +211,8 @@ public class GuiFuelModule implements IScreenWithFluidTank, ClickableTankModule 
     for (int i = 0; i < fuelInfos.size(); i++) {
       int fluidHeight = heights[i];
       segmentY -= fluidHeight;
-      if (fluidHeight > 0 && checkY > segmentY) {
-        return fuelInfos.get(i);
+      if (checkY >= segmentY && checkY < segmentY + fluidHeight) {
+        return new FuelSegment(fuelInfos.get(i), segmentY, fluidHeight);
       }
     }
     return null;

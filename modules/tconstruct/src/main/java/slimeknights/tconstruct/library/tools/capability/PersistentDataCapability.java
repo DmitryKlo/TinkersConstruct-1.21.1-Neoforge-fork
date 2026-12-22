@@ -8,7 +8,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.capabilities.EntityCapability;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.bus.api.EventPriority;
@@ -18,8 +21,6 @@ import slimeknights.tconstruct.common.network.TinkerNetwork;
 import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 
 import javax.annotation.Nullable;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Capability to store persistent NBT data on an entity. For players, this is automatically synced to the client on load, but not during gameplay.
@@ -36,7 +37,11 @@ public class PersistentDataCapability {
   public static final EntityCapability<ModDataNBT, Void> CAPABILITY = EntityCapability.createVoid(ID, ModDataNBT.class);
 
   /** Cached data keyed by entity instance */
-  private static final Map<Entity, ModDataNBT> DATA = new WeakHashMap<>();
+  private static final AttachmentType<ModDataNBT> DATA = AttachmentType.builder(holder -> loadData((Entity) holder)).build();
+
+  public static void registerAttachment(RegisterEvent event) {
+    event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ID, () -> DATA);
+  }
 
   /** Gets the data or warns if its missing */
   public static ModDataNBT getOrWarn(Entity entity) {
@@ -70,7 +75,7 @@ public class PersistentDataCapability {
 
   /** Gets or creates persistent data for the entity, backed by entity persistent NBT */
   private static ModDataNBT getData(Entity entity) {
-    return DATA.computeIfAbsent(entity, PersistentDataCapability::loadData);
+    return entity.getData(DATA);
   }
 
   /** Loads data from the entity's persistent NBT tag */

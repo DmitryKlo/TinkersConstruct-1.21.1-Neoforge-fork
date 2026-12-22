@@ -44,6 +44,13 @@ public class TinkerStationContainerWrapper implements IMutableTinkerStationConta
     this.searchedMaterial = new boolean[count];
   }
 
+  public void clearRecipeCache() {
+    lastMaterialRecipe = null;
+    tool = null;
+    java.util.Arrays.fill(materials, null);
+    java.util.Arrays.fill(searchedMaterial, false);
+  }
+
   /**
    * Finds a material recipe for the given slot
    * @param stack  Stack in slot

@@ -51,7 +51,7 @@ public abstract class MultiblockCuboid<T extends MultiblockStructureData> {
   /** Error if a block is invalid in the floor */
   protected static final Component INVALID_FLOOR_BLOCK = TConstruct.makeTranslation("multiblock", "generic.invalid_floor_block");
   /** Error if a block is invalid in the ceiling */
-  protected static final Component INVALID_CEILING_BLOCK = TConstruct.makeTranslation("multiblock", "generic.invalid_floor_block");
+  protected static final Component INVALID_CEILING_BLOCK = TConstruct.makeTranslation("multiblock", "generic.invalid_ceiling_block");
   /** Error if a block is invalid in the walls */
   protected static final Component INVALID_WALL_BLOCK = TConstruct.makeTranslation("multiblock", "generic.invalid_wall_block");
   /** Error if the structure floor has no frame */
@@ -165,7 +165,8 @@ public abstract class MultiblockCuboid<T extends MultiblockStructureData> {
 
     // we found the middle layer, time to iterate down until we find the bottom. we can skip this if the controller is in the bottom layer
     int minLayer = -1;
-    int remainingHeight = maxHeight - 1; // subtract 1 because we already found the middle layer
+    // Both loops start one layer away from the controller and use exclusive bounds.
+    int remainingHeight = maxHeight;
     if (neededCap != CuboidSide.FLOOR) {
       // first, detect layers downwards until we can no longer
       for (; minLayer > -remainingHeight; minLayer--) {

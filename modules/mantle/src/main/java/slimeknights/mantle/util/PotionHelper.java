@@ -4,12 +4,14 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
@@ -43,14 +45,19 @@ public final class PotionHelper {
     if (tag == null || tag.isEmpty()) {
       return PotionContents.EMPTY;
     }
-    if (!tag.contains("Potion", Tag.TAG_STRING)) {
-      return PotionContents.EMPTY;
-    }
     ResourceLocation id = ResourceLocation.tryParse(tag.getString("Potion"));
-    if (id == null || !BuiltInRegistries.POTION.containsKey(id)) {
-      return PotionContents.EMPTY;
+    Optional<Holder<Potion>> potion = id == null ? Optional.empty()
+      : BuiltInRegistries.POTION.getHolder(ResourceKey.create(BuiltInRegistries.POTION.key(), id)).map(holder -> holder);
+    Optional<Integer> color = tag.contains("CustomPotionColor", Tag.TAG_ANY_NUMERIC)
+      ? Optional.of(tag.getInt("CustomPotionColor")) : Optional.empty();
+    List<MobEffectInstance> effects = new ArrayList<>();
+    for (Tag entry : tag.getList("CustomPotionEffects", Tag.TAG_COMPOUND)) {
+      MobEffectInstance effect = MobEffectInstance.load((CompoundTag) entry);
+      if (effect != null) {
+        effects.add(effect);
+      }
     }
-    return new PotionContents(BuiltInRegistries.POTION.getHolderOrThrow(ResourceKey.create(BuiltInRegistries.POTION.key(), id)));
+    return new PotionContents(potion, color, List.copyOf(effects));
   }
 
   @Nullable
@@ -97,6 +104,11 @@ public final class PotionHelper {
     CompoundTag tag = new CompoundTag();
     contents.potion().ifPresent(potion -> tag.putString("Potion", potion.getRegisteredName()));
     contents.customColor().ifPresent(color -> tag.putInt("CustomPotionColor", color));
+    if (!contents.customEffects().isEmpty()) {
+      ListTag effects = new ListTag();
+      contents.customEffects().forEach(effect -> effects.add(effect.save()));
+      tag.put("CustomPotionEffects", effects);
+    }
     return tag;
   }
 
@@ -104,14 +116,56 @@ public final class PotionHelper {
     return toTag(getContents(stack));
   }
 
+  /** Old transfer recipes use one tag for custom fields and vanilla potion contents. */
+  @Nullable
+  public static CompoundTag getContainerTag(ItemStack stack) {
+    CompoundTag data = StackDataHelper.getTag(stack);
+    PotionContents contents = getContents(stack);
+    if (contents.equals(PotionContents.EMPTY)) {
+      return data;
+    }
+    return mergeContents(data, contents);
+  }
+
+  public static void setContainerTag(ItemStack stack, @Nullable CompoundTag tag) {
+    if (stack.isEmpty() || tag == null) {
+      return;
+    }
+    if (stack.has(DataComponents.POTION_CONTENTS) || stack.getItem() instanceof PotionItem) {
+      stack.set(DataComponents.POTION_CONTENTS, getContents(tag));
+      tag = tag.copy();
+      removeContents(tag);
+    }
+    StackDataHelper.setTag(stack, tag);
+  }
+
   @Nullable
   public static CompoundTag getTag(FluidStack stack) {
     CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-    return data != null ? data.copyTag() : null;
+    PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
+    if (contents == null) {
+      return data != null ? data.copyTag() : null;
+    }
+    return mergeContents(data != null ? data.copyTag() : null, contents);
+  }
+
+  private static CompoundTag mergeContents(@Nullable CompoundTag tag, PotionContents contents) {
+    if (tag == null) {
+      return toTag(contents);
+    }
+    removeContents(tag);
+    return tag.merge(toTag(contents));
+  }
+
+  private static void removeContents(CompoundTag tag) {
+    tag.remove("Potion");
+    tag.remove("CustomPotionColor");
+    tag.remove("CustomPotionEffects");
   }
 
   public static FluidStack withTag(FluidStack stack, @Nullable CompoundTag tag) {
     FluidStack copy = stack.copy();
+    copy.remove(DataComponents.POTION_CONTENTS);
     if (tag == null || tag.isEmpty()) {
       copy.remove(DataComponents.CUSTOM_DATA);
     } else {
@@ -121,7 +175,11 @@ public final class PotionHelper {
   }
 
   public static FluidStack potionFluid(Fluid fluid, int amount, @Nullable CompoundTag tag) {
-    return withTag(new FluidStack(fluid, amount), tag);
+    FluidStack stack = new FluidStack(fluid, amount);
+    if (!stack.isEmpty() && tag != null && !tag.isEmpty()) {
+      stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+    }
+    return stack;
   }
 
   public static String getPotionName(Potion potion, String prefix) {

@@ -24,10 +24,12 @@ public class LazyResultSlot extends Slot {
 
   @Override
   public ItemStack remove(int amount) {
-    if (this.hasItem()) {
-      this.amountCrafted += Math.min(amount, this.getItem().getCount());
+    // The displayed result may be specific to the player viewing this slot.
+    ItemStack result = getItem().copy();
+    if (!result.isEmpty()) {
+      this.amountCrafted += Math.min(amount, result.getCount());
     }
-    return super.remove(amount);
+    return result;
   }
 
   @Override

@@ -35,7 +35,6 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
   @Getter
   private final int x, y, width, height;
   private final boolean horizontal;
-  private final Rect2i fluidLoc;
   private final BiConsumer<Integer,List<Component>> formatter;
 
   public GuiTankModule(AbstractContainerScreen<?> screen, IFluidHandler tank, int x, int y, int width, int height, @Nullable ResourceLocation tooltipId) {
@@ -50,7 +49,6 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
     this.width = width;
     this.height = height;
     this.horizontal = horizontal;
-    this.fluidLoc = new Rect2i(x, y, width, height);
     this.formatter = tooltipId == null ? FluidTooltipHandler.BUCKET_FORMATTER : (amount, tooltip) -> FluidTooltipHandler.appendNamedList(tooltipId, amount, tooltip);
   }
 
@@ -67,9 +65,9 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
   @Override
   public boolean isFluidHovered(int check) {
     if (horizontal) {
-      return check - x <= scaleFluid(width);
+      return check >= x && check < x + scaleFluid(width);
     }
-    return check > (y + height) - scaleFluid(height);
+    return check >= y + height - scaleFluid(height) && check < y + height;
   }
 
   /**
@@ -77,11 +75,7 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
    * @return  Scaled max value
    */
   private int scaleFluid(int max) {
-    int capacity = tank.getTankCapacity(TANK_INDEX);
-    if (capacity == 0) {
-      return max;
-    }
-    return max * tank.getFluidInTank(TANK_INDEX).getAmount() / capacity;
+    return GuiUtil.fluidPixels(tank.getFluidInTank(TANK_INDEX).getAmount(), tank.getTankCapacity(TANK_INDEX), max);
   }
 
   /**
@@ -93,7 +87,7 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
     int capacity = tank.getTankCapacity(TANK_INDEX);
     if (horizontal) {
       if(!stack.isEmpty() && capacity > 0) {
-        int fluidWidth = Math.min(width * stack.getAmount() / capacity, width);
+        int fluidWidth = GuiUtil.fluidPixels(stack.getAmount(), capacity, width);
         GuiUtil.renderTiledFluid(graphics, screen, stack, x, y, fluidWidth, height, 100);
       }
     } else {
@@ -115,7 +109,7 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
         int middle = x + fluidWidth;
 
         // highlight just fluid
-        if (checkX <= middle) {
+        if (checkX >= x && checkX < middle) {
           GuiUtil.renderHighlight(graphics, x, y, fluidWidth, height);
         } else {
           // or highlight empty
@@ -126,7 +120,7 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
         int middle = y + height - fluidHeight;
 
         // highlight just fluid
-        if (checkY > middle) {
+        if (checkY >= middle && checkY < y + height) {
           GuiUtil.renderHighlight(graphics, x, middle, width, fluidHeight);
         } else {
           // or highlight empty
@@ -184,10 +178,15 @@ public class GuiTankModule implements IScreenWithFluidTank, ClickableTankModule 
     }
   }
 
+  @Nullable
   @Override
   public FluidLocation getFluidUnderMouse(int mouseX, int mouseY) {
-    if (isHovered(mouseX, mouseY) && isFluidHovered(horizontal ? mouseX : mouseY)) {
-      return new FluidLocation(tank.getFluidInTank(TANK_INDEX), fluidLoc);
+    if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
+      int filled = scaleFluid(horizontal ? width : height);
+      if (horizontal ? mouseX < x + filled : mouseY >= y + height - filled) {
+        Rect2i area = horizontal ? new Rect2i(x, y, filled, height) : new Rect2i(x, y + height - filled, width, filled);
+        return new FluidLocation(tank.getFluidInTank(TANK_INDEX), area);
+      }
     }
     return null;
   }

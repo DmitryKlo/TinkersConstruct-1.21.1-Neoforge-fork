@@ -113,11 +113,11 @@ public class SmelteryTank<T extends MantleBlockEntity & ISmelteryTankHandler> im
 
   @Override
   public int getTankCapacity(int tank) {
-    if (tank < 0) {
+    if (tank < 0 || tank > fluids.size()) {
       return 0;
     }
     // index of the tank size means the "empty" segment
-    int remaining = capacity - contained;
+    int remaining = getRemainingSpace();
     if (tank == fluids.size()) {
       return remaining;
     }
@@ -130,7 +130,7 @@ public class SmelteryTank<T extends MantleBlockEntity & ISmelteryTankHandler> im
    * @param index  Index to move
    */
   public void moveFluidToBottom(int index) {
-    if (index < fluids.size()) {
+    if (index >= 0 && index < fluids.size()) {
       FluidStack fluid = fluids.get(index);
       fluids.remove(index);
       fluids.add(0, fluid);

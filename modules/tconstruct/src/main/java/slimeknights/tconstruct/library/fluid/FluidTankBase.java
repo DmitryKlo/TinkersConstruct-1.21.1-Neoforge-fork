@@ -19,7 +19,8 @@ public class FluidTankBase<T extends MantleBlockEntity> extends FluidTank {
   // override to fix bug with onContentsChanged during fill
   @Override
   public int fill(FluidStack resource, FluidAction action) {
-    if (resource.isEmpty() || !isFluidValid(resource)) {
+    // A smaller capacity after a configuration change must not truncate saved fluid on the next fill.
+    if (resource.isEmpty() || fluid.getAmount() >= capacity || !isFluidValid(resource)) {
       return 0;
     }
     if (action.simulate()) {

@@ -114,6 +114,7 @@ public class ModifierManager extends SimpleJsonResourceReloadListener {
   @Getter
   boolean dynamicModifiersLoaded = false;
   private IContext conditionContext = IContext.EMPTY;
+  @Nullable private Registry<Enchantment> enchantments;
 
   private ModifierManager() {
     super(GSON, FOLDER);
@@ -140,6 +141,7 @@ public class ModifierManager extends SimpleJsonResourceReloadListener {
   private void addDataPackListeners(final AddReloadListenerEvent event) {
     event.addListener(this);
     conditionContext = event.getConditionContext();
+    enchantments = event.getRegistryAccess().registryOrThrow(Registries.ENCHANTMENT);
   }
 
   @SuppressWarnings("removal")
@@ -289,7 +291,8 @@ public class ModifierManager extends SimpleJsonResourceReloadListener {
 
       // processed first so a modifier can both conditionally redirect and fallback to a conditional modifier
       if (json.has("redirects")) {
-        for (JsonRedirect redirect : JsonHelper.parseList(json, "redirects", JsonRedirect::fromJson)) {
+        for (JsonRedirect redirect : JsonHelper.parseList(json, "redirects",
+            (entry, name) -> JsonRedirect.fromJson(GsonHelper.convertToJsonObject(entry, name)))) {
           ICondition redirectCondition = redirect.getCondition();
           if (redirectCondition == null || redirectCondition.test(conditionContext)) {
             ModifierId redirectTarget = new ModifierId(redirect.getId());
@@ -316,11 +319,12 @@ public class ModifierManager extends SimpleJsonResourceReloadListener {
   }
 
   /** Updates the modifiers from the server */
-  void updateModifiersFromServer(Map<ModifierId,Modifier> modifiers, Map<TagKey<Modifier>,List<Modifier>> tags, Map<Enchantment,Modifier> enchantmentMap, Map<TagKey<Enchantment>,Modifier> enchantmentTagMappings) {
+  void updateModifiersFromServer(Registry<Enchantment> enchantments, Map<ModifierId,Modifier> modifiers, Map<TagKey<Modifier>,List<Modifier>> tags, Map<Enchantment,Modifier> enchantmentMap, Map<TagKey<Enchantment>,Modifier> enchantmentTagMappings) {
     this.dynamicModifiers = modifiers;
     this.dynamicModifiersLoaded = true;
     this.tags = tags;
     this.reverseTags = GenericTagUtil.reverseTags(Modifier::getId, tags);
+    this.enchantments = enchantments;
     this.enchantmentMap = enchantmentMap;
     this.enchantmentTagMap = enchantmentTagMappings;
     NeoForge.EVENT_BUS.post(new ModifiersLoadedEvent());
@@ -356,7 +360,7 @@ public class ModifierManager extends SimpleJsonResourceReloadListener {
   }
 
   /**
-   * Gets the modifier for a given enchantment. Not currently synced to client side
+   * Gets the modifier for a given enchantment
    * @param enchantment  Enchantment
    * @return Closest modifier to the enchantment, or null if no match
    */
@@ -382,11 +386,15 @@ public class ModifierManager extends SimpleJsonResourceReloadListener {
 
   /** Gets the enchantment registry */
   @Nullable
-  private static Registry<Enchantment> enchantmentRegistry() {
-    return RegistryHelper.getRegistry(Registries.ENCHANTMENT);
+  private Registry<Enchantment> enchantmentRegistry() {
+    return enchantments;
   }
 
-  /** Checks if the given modifier has an enchantment equivelent */
+  public net.minecraft.core.Holder<Enchantment> enchantmentHolder(Enchantment enchantment) {
+    return Objects.requireNonNull(enchantments, "No enchantment registry loaded").wrapAsHolder(enchantment);
+  }
+
+  /** Checks if the given modifier has an enchantment equivalent. */
   public boolean hasEnchantment(Modifier modifier) {
     return enchantmentMap.containsValue(modifier) || enchantmentTagMap.containsValue(modifier);
   }

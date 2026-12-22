@@ -189,10 +189,7 @@ public class SmelteryRecipeProvider extends BaseRecipeProvider implements ISmelt
     SimpleCookingRecipeBuilder.smelting(Ingredient.of(TinkerSmeltery.grout), RecipeCategory.BUILDING_BLOCKS, TinkerSmeltery.searedBrick, 0.3f, 200)
                         .unlockedBy("has_item", has(TinkerSmeltery.grout))
                         .save(asOutput(consumer), prefix(TinkerSmeltery.searedBrick, folder));
-    Consumer<RecipeOutput> fastGrout = c ->
-      SimpleCookingRecipeBuilder.blasting(Ingredient.of(TinkerSmeltery.grout), RecipeCategory.BUILDING_BLOCKS, TinkerSmeltery.searedBrick, 0.3f, 100)
-                          .unlockedBy("has_item", has(TinkerSmeltery.grout)).save(c);
-    fastGrout.accept(asOutput(consumer).withConditions(new ModLoadedCondition("ceramics")));
+    // The optional ceramics:kiln serializer is not available in datagen; its recipe lives in main/resources.
     SimpleCookingRecipeBuilder.blasting(Ingredient.of(TinkerSmeltery.grout), RecipeCategory.BUILDING_BLOCKS, TinkerSmeltery.searedBrick, 0.3f, 100)
                         .unlockedBy("has_item", has(TinkerSmeltery.grout))
                         .save(asOutput(consumer).withConditions(new NotCondition(new ModLoadedCondition("ceramics"))), wrap(TinkerSmeltery.searedBrick, folder, "_kiln"));
@@ -637,10 +634,7 @@ public class SmelteryRecipeProvider extends BaseRecipeProvider implements ISmelt
     SimpleCookingRecipeBuilder.smelting(Ingredient.of(TinkerSmeltery.netherGrout), RecipeCategory.BUILDING_BLOCKS, TinkerSmeltery.scorchedBrick, 0.3f, 200)
                               .unlockedBy("has_item", has(TinkerSmeltery.netherGrout))
                               .save(asOutput(consumer), prefix(TinkerSmeltery.scorchedBrick, folder));
-    Consumer<RecipeOutput> fastGrout = c ->
-      SimpleCookingRecipeBuilder.blasting(Ingredient.of(TinkerSmeltery.netherGrout), RecipeCategory.BUILDING_BLOCKS, TinkerSmeltery.scorchedBrick, 0.3f, 100)
-                                .unlockedBy("has_item", has(TinkerSmeltery.netherGrout)).save(c);
-    fastGrout.accept(asOutput(consumer).withConditions(new ModLoadedCondition("ceramics")));
+    // The optional ceramics:kiln serializer is not available in datagen; its recipe lives in main/resources.
     SimpleCookingRecipeBuilder.blasting(Ingredient.of(TinkerSmeltery.netherGrout), RecipeCategory.BUILDING_BLOCKS, TinkerSmeltery.scorchedBrick, 0.3f, 100)
                                 .unlockedBy("has_item", has(TinkerSmeltery.netherGrout))
                                 .save(asOutput(consumer).withConditions(new NotCondition(new ModLoadedCondition("ceramics"))), wrap(TinkerSmeltery.scorchedBrick, folder, "_kiln"));
@@ -1925,15 +1919,13 @@ public class SmelteryRecipeProvider extends BaseRecipeProvider implements ISmelt
                       .addInput(TinkerFluids.moltenQuartz.ingredient(FluidValues.GEM))
                       .save(asOutput(consumer), prefix(TinkerFluids.moltenHepatizon, folder));
 
-    // netherite: 4 debris + 4 gold = 1 (why is this so dense vanilla?)
+    // One ID for both prices. Datagen must not decide which server configuration will be used.
     AlloyRecipeBuilder.alloy(TinkerFluids.moltenNetherite, FluidValues.NUGGET)
                       .addInput(TinkerFluids.moltenDebris.ingredient(FluidValues.NUGGET * 4))
-                      .addInput(TinkerFluids.moltenGold.ingredient(FluidValues.NUGGET * 2))
-                      .save(ConsumerWrapperBuilder.wrap().addCondition(ConfigEnabledCondition.CHEAPER_NETHERITE_ALLOY).build(consumer), prefix(TinkerFluids.moltenNetherite, folder));
-    AlloyRecipeBuilder.alloy(TinkerFluids.moltenNetherite, FluidValues.NUGGET)
-                      .addInput(TinkerFluids.moltenDebris.ingredient(FluidValues.NUGGET * 4))
-                      .addInput(TinkerFluids.moltenGold.ingredient(FluidValues.NUGGET * 4))
-                      .save(ConsumerWrapperBuilder.wrap().addCondition(new NotCondition(ConfigEnabledCondition.CHEAPER_NETHERITE_ALLOY)).build(consumer), prefix(TinkerFluids.moltenNetherite, folder));
+                      .addInput(FluidIngredient.conditional(ConfigEnabledCondition.CHEAPER_NETHERITE_ALLOY,
+                        TinkerFluids.moltenGold.ingredient(FluidValues.NUGGET * 2),
+                        TinkerFluids.moltenGold.ingredient(FluidValues.NUGGET * 4)))
+                      .save(asOutput(consumer), prefix(TinkerFluids.moltenNetherite, folder));
 
     // knightslime: 1 cobalt + 1 enderslime + 1 obsidian = 2
     AlloyRecipeBuilder.alloy(TinkerFluids.moltenKnightslime, FluidValues.INGOT * 2)
@@ -1992,11 +1984,11 @@ public class SmelteryRecipeProvider extends BaseRecipeProvider implements ISmelt
     AlloyRecipeBuilder.alloy(TinkerFluids.moltenPewter, FluidValues.INGOT * 4)
       .addInput(TinkerFluids.moltenTin.ingredient(FluidValues.INGOT * 3))
       .addInput(TinkerFluids.moltenIron.ingredient(FluidValues.INGOT))
-      .save(withCondition(pewterConsumer, tin, new NotCondition(lead)), prefix(TinkerFluids.moltenPewter, folder));
+      .save(withCondition(pewterConsumer, tin, new NotCondition(lead)), prefix(TinkerFluids.moltenPewter, folder).withSuffix("_from_tin"));
     AlloyRecipeBuilder.alloy(TinkerFluids.moltenPewter, FluidValues.INGOT * 2)
       .addInput(TinkerFluids.moltenIron.ingredient(FluidValues.INGOT))
       .addInput(TinkerFluids.moltenLead.ingredient(FluidValues.INGOT))
-      .save(withCondition(pewterConsumer, lead, new NotCondition(tin)), prefix(TinkerFluids.moltenPewter, folder));
+      .save(withCondition(pewterConsumer, lead, new NotCondition(tin)), prefix(TinkerFluids.moltenPewter, folder).withSuffix("_from_lead"));
 
     // thermal alloys
     Function<String,ICondition> fluidTagLoaded = name -> new TagFilledCondition<>(Registries.FLUID, commonResource(name));
@@ -2041,17 +2033,17 @@ public class SmelteryRecipeProvider extends BaseRecipeProvider implements ISmelt
       .addInput(TinkerFluids.moltenNickel.ingredient(FluidValues.INGOT * 2))
       .addInput(TinkerFluids.moltenEmerald.ingredient(FluidValues.GEM))
       .addInput(TinkerFluids.moltenQuartz.ingredient(FluidValues.GEM))
-      .save(withCondition(consumer, tagCondition("ingots/nickel"), new NotCondition(tagCondition("ingots/chromium"))), prefix(TinkerFluids.moltenNicrosil, folder));
+      .save(withCondition(consumer, tagCondition("ingots/nickel"), new NotCondition(tagCondition("ingots/chromium"))), prefix(TinkerFluids.moltenNicrosil, folder).withSuffix("_from_nickel"));
     AlloyRecipeBuilder.alloy(TinkerFluids.moltenNicrosil, FluidValues.INGOT * 4)
       .addInput(TinkerFluids.moltenChromium.ingredient(FluidValues.INGOT * 2))
       .addInput(TinkerFluids.moltenIron.ingredient(FluidValues.INGOT))
       .addInput(TinkerFluids.moltenQuartz.ingredient(FluidValues.GEM))
-      .save(withCondition(consumer, tagCondition("ingots/chromium"), new NotCondition(tagCondition("ingots/nickel"))), prefix(TinkerFluids.moltenNicrosil, folder));
+      .save(withCondition(consumer, tagCondition("ingots/chromium"), new NotCondition(tagCondition("ingots/nickel"))), prefix(TinkerFluids.moltenNicrosil, folder).withSuffix("_from_chromium"));
     AlloyRecipeBuilder.alloy(TinkerFluids.moltenNicrosil, FluidValues.INGOT * 4)
       .addInput(TinkerFluids.moltenTin.ingredient(FluidValues.INGOT * 2))
       .addInput(TinkerFluids.moltenEmerald.ingredient(FluidValues.GEM))
       .addInput(TinkerFluids.moltenQuartz.ingredient(FluidValues.GEM))
-      .save(withCondition(consumer, tagCondition("ingots/tin"), new NotCondition(tagCondition("ingots/nickel")), new NotCondition(tagCondition("ingots/chromium"))), prefix(TinkerFluids.moltenNicrosil, folder));
+      .save(withCondition(consumer, tagCondition("ingots/tin"), new NotCondition(tagCondition("ingots/nickel")), new NotCondition(tagCondition("ingots/chromium"))), prefix(TinkerFluids.moltenNicrosil, folder).withSuffix("_from_tin"));
 
     // duralumin
     wrapped = withCondition(consumer, tagCondition("ingots/duralumin"), tagCondition("ingots/aluminum"));
@@ -2228,7 +2220,8 @@ public class SmelteryRecipeProvider extends BaseRecipeProvider implements ISmelt
     metal(consumer, TinkerFluids.moltenIron  ).ore(Byproduct.STEEL        ).metal().dust().plate().gear().coin().sheetmetal().geore().oreberry().minecraftTools().toolCostMelting(11, "tools_costing_11").common(HAMMER, FLAKES).rod();
     metal(consumer, TinkerFluids.moltenCobalt).ore(Byproduct.SMALL_DIAMOND).metal().dust()
       .melting(1/9f, "raw_nugget", 1/2f, false);
-    metal(consumer, TinkerFluids.moltenSteel ).metal().dust().plate().gear().coin().sheetmetal().common(SHOVEL_PLUS, SWORD, AXES, MEKANISM_SHIELD, FLAKES).common(ARMOR_PLUS).wire().rod().rawOre(Byproduct.IRON)
+    metal(consumer, TinkerFluids.moltenSteel ).metal().dust().plate().gear().coin().sheetmetal().common(SHOVEL_PLUS, SWORD, AXES, MEKANISM_SHIELD, FLAKES).common(ARMOR_PLUS).wire().rod()
+      .optional().rawOre(Byproduct.IRON).optional(false)
       .toolItemMelting(11, "railcraft", "spike_maul")
       .melting(1/9f, "raw_nugget", 1/2f, false);
     // gold ore does non-standard byproduct handling, as it wants sparse gold ore to have a different byproduct, hence moving byproducts so we don't have ores for the metal call

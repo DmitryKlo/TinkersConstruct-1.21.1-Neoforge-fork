@@ -3,6 +3,13 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/lead"
+    },
+    {
+      "type": "mantle:tag_combination_filled",
+      "match": [
+        "c:ores/cadmium",
+        "c:ore_rates/dense"
+      ]
     }
   ],
   "type": "tconstruct:ore_melting",

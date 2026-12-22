@@ -6,28 +6,29 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
 import javax.annotation.Nullable;
+import java.util.function.Consumer;
 
 public final class StackDataHelper {
   private StackDataHelper() {}
 
+  /** Returns a detached snapshot. Mutating a shared custom data component also mutates stack copies. */
   @Nullable
   public static CompoundTag getTag(ItemStack stack) {
     CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-    return data == null ? null : data.getUnsafe();
+    return data == null ? null : data.copyTag();
   }
 
+  /** Returns a mutable snapshot; use setTag to publish it after making changes. */
   public static CompoundTag getOrCreateTag(ItemStack stack) {
-    CompoundTag tag = getTag(stack);
-    if (tag == null) {
-      stack.set(DataComponents.CUSTOM_DATA, CustomData.of(new CompoundTag()));
-      tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).getUnsafe();
-    }
-    return tag;
+    return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
   }
 
   public static boolean hasTag(ItemStack stack) {
-    CompoundTag tag = getTag(stack);
-    return tag != null && !tag.isEmpty();
+    return !stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).isEmpty();
+  }
+
+  public static void updateTag(ItemStack stack, Consumer<CompoundTag> edit) {
+    CustomData.update(DataComponents.CUSTOM_DATA, stack, edit);
   }
 
   public static void setTag(ItemStack stack, @Nullable CompoundTag tag) {

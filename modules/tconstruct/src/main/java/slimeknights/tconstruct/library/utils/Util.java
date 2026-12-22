@@ -18,7 +18,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.client.resources.language.I18n;
+import slimeknights.mantle.util.TranslationHelper;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.ModLoadingContext;
@@ -74,7 +74,7 @@ public class Util {
    * @return  True if it can be translated
    */
   public static boolean canTranslate(String key) {
-    return !I18n.get(key).equals(key);
+    return TranslationHelper.canTranslate(key);
   }
 
   /**
@@ -263,18 +263,12 @@ public class Util {
 
   /** Creates a new client block entity data packet with better generics than the vanilla method */
   public static <B extends BlockEntity> ClientboundBlockEntityDataPacket createBEPacket(B be, Function<? super B,CompoundTag> tagFunction) {
-    return new ClientboundBlockEntityDataPacket(be.getBlockPos(), be.getType(), tagFunction.apply(be));
+    return ClientboundBlockEntityDataPacket.create(be, (entity, registries) -> tagFunction.apply(be));
   }
-
-  /** Cache of neo forge status, to make lookups faster in hot code */
-  private static Boolean IS_NEO_FORGE = null;
 
   /** Checks if we are currently running on NeoForge as opposed to Forge. Allows branching solutions for each loader if needed */
   public static boolean isNeo() {
-    if (IS_NEO_FORGE == null) {
-      IS_NEO_FORGE = ModList.get().getModContainerById("forge").filter(mod -> mod.getModInfo().getDisplayName().equals("NeoForge")).isPresent();
-    }
-    return IS_NEO_FORGE;
+    return ModList.get().isLoaded("neoforge");
   }
 
   /** Checks if we are currently running on Forge as opposed to NeoForge. Allows branching solutions for each loader if needed */

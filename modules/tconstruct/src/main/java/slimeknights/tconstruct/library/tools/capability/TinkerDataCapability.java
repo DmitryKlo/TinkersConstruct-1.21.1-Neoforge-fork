@@ -7,14 +7,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.capabilities.EntityCapability;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import slimeknights.mantle.registration.object.IdAwareObject;
 import slimeknights.tconstruct.TConstruct;
 
 import javax.annotation.Nullable;
 import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -31,20 +33,31 @@ public class TinkerDataCapability {
   public static final EntityCapability<Holder, Void> CAPABILITY = EntityCapability.createVoid(ID, Holder.class);
 
   /** Data keyed by entity instance */
-  private static final Map<LivingEntity, Holder> DATA = new WeakHashMap<>();
+  private static final AttachmentType<Holder> DATA = AttachmentType.builder(holder -> new Holder()).build();
+
+  public static void registerAttachment(RegisterEvent event) {
+    event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ID, () -> DATA);
+  }
+
+  /** Avoid attaching an empty data map to entities that have never used any equipment. */
+  public static void removeIfPresent(LivingEntity entity, TinkerDataKey<?> key) {
+    if (entity.hasData(DATA)) {
+      entity.getData(DATA).remove(key);
+    }
+  }
 
   /** Registers the capability with the event bus */
   public static void registerCapabilities(RegisterCapabilitiesEvent event) {
     for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-      if (LivingEntity.class.isAssignableFrom(type.getBaseClass())) {
-        event.registerEntity(CAPABILITY, type, (entity, ctx) -> {
-          if (entity instanceof LivingEntity living) {
-            return DATA.computeIfAbsent(living, e -> new Holder());
-          }
-          return null;
-        });
-      }
+      // EntityType.getBaseClass() is Entity.class even for players. Check the instance instead.
+      event.registerEntity(CAPABILITY, type, (entity, ctx) ->
+        entity instanceof LivingEntity living ? living.getData(DATA) : null);
     }
+  }
+
+  /** Read legacy armor bonuses without attaching an empty map on every attribute query. */
+  public static float getStat(LivingEntity entity, TinkerDataKey<Float> key) {
+    return entity.hasData(DATA) ? entity.getData(DATA).get(key, 0f) : 0f;
   }
 
   /** Gets the data capability from an entity, or null if missing */

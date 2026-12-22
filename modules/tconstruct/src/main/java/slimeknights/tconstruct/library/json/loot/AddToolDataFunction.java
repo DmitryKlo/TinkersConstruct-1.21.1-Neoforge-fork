@@ -4,7 +4,9 @@ import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSyntaxException;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import lombok.experimental.Accessors;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
@@ -14,6 +16,7 @@ import net.minecraft.world.level.storage.loot.functions.LootItemConditionalFunct
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunctionType;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+import slimeknights.mantle.data.loadable.LoadableCodec;
 import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.TinkerTags;
@@ -30,7 +33,11 @@ import java.util.List;
 /** Loot function to add data to a tool. */
 public class AddToolDataFunction extends LootItemConditionalFunction {
   public static final ResourceLocation ID = TConstruct.getResource("add_tool_data");
-  public static final MapCodec<AddToolDataFunction> CODEC = MapCodec.unit(() -> new AddToolDataFunction(List.of(), 0f, List.of()));
+  public static final MapCodec<AddToolDataFunction> CODEC = RecordCodecBuilder.mapCodec(instance ->
+    commonFields(instance)
+      .and(Codec.floatRange(0, 1).optionalFieldOf("damage_percent", 0f).forGetter(function -> function.damage))
+      .and(new LoadableCodec<>(RandomMaterial.LOADER).listOf().optionalFieldOf("materials", List.of()).forGetter(function -> function.materials))
+      .apply(instance, AddToolDataFunction::new));
   public static final Serializer SERIALIZER = new Serializer();
 
   /** Percentage of damage on the tool, if 0 the tool is undamaged */
@@ -50,7 +57,7 @@ public class AddToolDataFunction extends LootItemConditionalFunction {
   }
 
   @Override
-  public LootItemFunctionType getType() {
+  public LootItemFunctionType<AddToolDataFunction> getType() {
     return TinkerTools.lootAddToolData.get();
   }
 

@@ -13,6 +13,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.data.JsonCodec;
 import slimeknights.mantle.data.loadable.field.ContextKey;
@@ -62,6 +64,10 @@ public class LoadableRecipeSerializer<T extends Recipe<?>> implements LoggingRec
     return TypedMapBuilder.builder().put(ContextKey.ID, id).put(ContextKey.DEBUG, "Recipe " + id).put(SERIALIZER, this);
   }
 
+  private static <V> ICondition.IContext conditionContext(ConditionalOps<V> ops) {
+    return ConditionalOps.retrieveContext().codec().parse(ops, ops.emptyMap()).getOrThrow();
+  }
+
   public T fromJson(ResourceLocation id, JsonObject json) {
     return loadable.deserialize(json, buildContext(id).build());
   }
@@ -71,7 +77,11 @@ public class LoadableRecipeSerializer<T extends Recipe<?>> implements LoggingRec
     return MapCodec.assumeMapUnsafe(new JsonCodec<>() {
       @Override
       public T deserialize(JsonElement element, DynamicOps<?> ops) {
-        return loadable.deserialize(GsonHelper.convertToJsonObject(element, "recipe"), buildContext(Mantle.getResource("codec")).build());
+        TypedMapBuilder context = buildContext(Mantle.getResource("codec"));
+        if (ops instanceof ConditionalOps<?> conditional) {
+          context.put(ContextKey.CONDITION_CONTEXT, conditionContext(conditional));
+        }
+        return loadable.deserialize(GsonHelper.convertToJsonObject(element, "recipe"), context.build());
       }
 
       @Override

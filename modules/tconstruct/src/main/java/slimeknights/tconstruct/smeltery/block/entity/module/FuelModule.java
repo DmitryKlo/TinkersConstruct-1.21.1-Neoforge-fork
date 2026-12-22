@@ -29,9 +29,6 @@ public abstract class FuelModule implements ContainerData {
   /** Parent TE */
   protected final MantleBlockEntity parent;
 
-  /** Last fuel recipe used */
-  @Nullable
-  private MeltingFuel lastRecipe;
   /** Last fluid handler where fluid was extracted */
   @Nullable
   protected IFluidHandler fluidHandler;
@@ -72,14 +69,7 @@ public abstract class FuelModule implements ContainerData {
    */
   @Nullable
   protected MeltingFuel findRecipe(Fluid fluid) {
-    if (lastRecipe != null && lastRecipe.matches(fluid)) {
-      return lastRecipe;
-    }
-    MeltingFuel recipe = MeltingFuelLookup.findFuel(fluid);
-    if (recipe != null) {
-      lastRecipe = recipe;
-    }
-    return recipe;
+    return MeltingFuelLookup.findFuel(getLevel().getRecipeManager(), fluid);
   }
 
 
@@ -221,9 +211,7 @@ public abstract class FuelModule implements ContainerData {
       FluidStack fluid = fluidHandler.getFluidInTank(tank);
       if (!fluid.isEmpty()) {
         MeltingFuel fuel = findRecipe(fluid.getFluid());
-        if (fuel != null) {
-          return FuelInfo.of(fluid, fluidHandler.getTankCapacity(tank), fuel.getTemperature());
-        }
+        return FuelInfo.of(fluid, fluidHandler.getTankCapacity(tank), fuel == null ? 0 : fuel.getTemperature());
       }
     }
     return FuelInfo.EMPTY;
@@ -243,7 +231,7 @@ public abstract class FuelModule implements ContainerData {
    * fuel list is otherwise ambiguous during a multiblock structure refresh.
    */
   public boolean isFuelDataAvailable() {
-    return !getFuelInfos().isEmpty();
+    return fluidHandler != null;
   }
 
   /** Data class to hold information about the current fuel */
@@ -291,8 +279,9 @@ public abstract class FuelModule implements ContainerData {
      * @param capacity  Capacity to add
      */
     protected void add(int amount, int capacity) {
-      this.totalAmount += amount;
-      this.capacity += capacity;
+      this.totalAmount = Math.clamp((long) this.totalAmount + amount, 0, Integer.MAX_VALUE);
+      this.fluid.setAmount(this.totalAmount);
+      this.capacity = Math.clamp((long) this.capacity + capacity, 0, Integer.MAX_VALUE);
     }
 
     /** Sets the total display capacity */

@@ -10,7 +10,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import slimeknights.mantle.block.entity.MantleBlockEntity;
-import slimeknights.mantle.util.BlockEntityHelper;
 import slimeknights.tconstruct.common.multiblock.IMasterLogic;
 import slimeknights.tconstruct.common.multiblock.IServantLogic;
 import slimeknights.tconstruct.smeltery.block.component.SearedBlock;
@@ -117,6 +116,15 @@ public class MultiblockStructureData {
     return withinBounds(pos) && containsBase(pos);
   }
 
+  /** Wall, cap and frame blocks, excluding the inner volume. */
+  protected int countShellBlocks() {
+    int caps = (hasFloor ? 1 : 0) + (hasCeiling ? 1 : 0);
+    if (hasFrame) {
+      return (innerX + 2) * (innerY + caps) * (innerZ + 2) - innerX * innerY * innerZ;
+    }
+    return 2 * innerY * (innerX + innerZ) + caps * innerX * innerZ;
+  }
+
   /**
    * Checks if the given block position is part of this structure. Slightly simplier logic assuming the position is within bounds
    * @param pos  Position to check
@@ -136,7 +144,7 @@ public class MultiblockStructureData {
       if (pos.getX() == minPos.getX() || pos.getX() == maxPos.getX()) edges++;
       if (pos.getZ() == minPos.getZ() || pos.getZ() == maxPos.getZ()) edges++;
       if ((hasFloor && pos.getY() == minPos.getY()) ||
-          (hasCeiling && pos.getX() == maxPos.getX())) edges++;
+          (hasCeiling && pos.getY() == maxPos.getY())) edges++;
       if (edges < 2) {
         return true;
       }
@@ -184,8 +192,13 @@ public class MultiblockStructureData {
       world.setBlock(pos, state.setValue(SearedBlock.IN_STRUCTURE, add), Block.UPDATE_CLIENTS);
     }
     // if the BE is there, set its property
-    BlockEntityHelper.get(IServantLogic.class, world, pos).ifPresent(
-      add ? te -> te.setPotentialMaster(master) : te -> te.removeMaster(master));
+    if (world.getBlockEntity(pos) instanceof IServantLogic servant) {
+      if (add) {
+        servant.setPotentialMaster(master);
+      } else {
+        servant.removeMaster(master);
+      }
+    }
   }
 
   /**
@@ -207,7 +220,9 @@ public class MultiblockStructureData {
 
     // assign master to each servant
     forEachContained(pos -> {
-      if (shouldUpdate.test(pos) && world.hasChunkAt(pos)) {
+      // A newly placed servant may occupy the same coordinates as a previous one.
+      if (world.isLoaded(pos) && (shouldUpdate.test(pos) ||
+          !world.getBlockState(pos).getOptionalValue(SearedBlock.IN_STRUCTURE).orElse(true))) {
         updateMaster(world, pos, master, true);
       }
     });
@@ -215,7 +230,7 @@ public class MultiblockStructureData {
     // remove master from anything only in the old structure
     if (oldStructure != null) {
       oldStructure.forEachContained(pos -> {
-        if (!contains(pos) && world.hasChunkAt(pos)) {
+        if (!contains(pos) && world.isLoaded(pos)) {
           updateMaster(world, pos, master, false);
         }
       });
@@ -230,7 +245,7 @@ public class MultiblockStructureData {
     Level world = master.getLevel();
     assert world != null;
     forEachContained(pos -> {
-      if (world.hasChunkAt(pos)) {
+      if (world.isLoaded(pos)) {
         updateMaster(world, pos, master, false);
       }
     });

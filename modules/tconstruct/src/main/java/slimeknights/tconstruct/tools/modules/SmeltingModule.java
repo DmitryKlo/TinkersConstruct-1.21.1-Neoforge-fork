@@ -161,7 +161,8 @@ public record SmeltingModule(RecipeType<? extends AbstractCookingRecipe> recipeT
 
     if (data.contains(key, Tag.TAG_LIST)) {
       // going to cook each slot until we used up all the cooking power
-      ListTag list = tool.getPersistentData().get(key, InventoryModule.GET_COMPOUND_LIST);
+      ListTag list = data.get(key, InventoryModule.GET_COMPOUND_LIST).copy();
+      boolean changed = false;
       float cookingPower = amount * multiplier;
       for (int i = 0; i < list.size(); i++) {
         // lazily load a few pieces of data
@@ -172,6 +173,7 @@ public record SmeltingModule(RecipeType<? extends AbstractCookingRecipe> recipeT
         int time = entry.getInt(TAG_TIME);
         // 0 means no recipe, time for a lookup
         if (time == 0) {
+          changed = true;
           time = NO_RECIPE;
           stack = InventoryModule.readStack(level.registryAccess(), entry);
           recipe = findRecipe(recipeType, stack, level, modifier.getId());
@@ -182,6 +184,7 @@ public record SmeltingModule(RecipeType<? extends AbstractCookingRecipe> recipeT
         }
         // negative time means can't cook (no recipe)
         if (time >= 0) {
+          changed = true;
           // if we ran out of heat, stop cooking
           if (time > cookingPower) {
             time -= cookingPower;
@@ -243,7 +246,7 @@ public record SmeltingModule(RecipeType<? extends AbstractCookingRecipe> recipeT
                   i--;
                 } else {
                   // shrink stack
-                  InventoryModule.writeStack(stack, slot, entry);
+                  InventoryModule.writeStack(level.registryAccess(), stack, slot, entry);
                   // update time to cook again
                   entry.putInt(TAG_TIME, recipe.getCookingTime());
                 }
@@ -271,6 +274,13 @@ public record SmeltingModule(RecipeType<? extends AbstractCookingRecipe> recipeT
               entry.putInt(TAG_TIME, NO_RECIPE);
             }
           }
+        }
+      }
+      if (changed) {
+        if (list.isEmpty()) {
+          data.remove(key);
+        } else {
+          data.put(key, list);
         }
       }
     }

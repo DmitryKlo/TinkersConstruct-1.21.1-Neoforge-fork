@@ -29,13 +29,4 @@ public class PlayerSensitiveLazyResultSlot extends LazyResultSlot {
     }
     return lastPlayerResult;
   }
-
-  @Override
-  public ItemStack remove(int amount) {
-    ItemStack result = getItem().copy();
-    if (!result.isEmpty()) {
-      this.amountCrafted += Math.min(amount, result.getCount());
-    }
-    return result;
-  }
 }

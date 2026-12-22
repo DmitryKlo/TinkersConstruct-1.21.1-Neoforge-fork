@@ -120,6 +120,7 @@ import slimeknights.tconstruct.smeltery.block.entity.component.SmelteryComponent
 import slimeknights.tconstruct.smeltery.block.entity.component.SmelteryInputOutputBlockEntity.ChuteBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.component.SmelteryInputOutputBlockEntity.SmelteryFluidIO;
 import slimeknights.tconstruct.smeltery.block.entity.SmelteryBlockEntityCapabilities;
+import slimeknights.tconstruct.smeltery.block.entity.scripted.ScriptedFurnaceRegistry;
 import slimeknights.tconstruct.smeltery.block.entity.controller.AlloyerBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.controller.FoundryBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.controller.MelterBlockEntity;
@@ -456,6 +457,7 @@ public final class TinkerSmeltery extends TinkerModule {
   @SubscribeEvent
   void registerCapabilities(RegisterCapabilitiesEvent event) {
     SmelteryBlockEntityCapabilities.register(event);
+    ScriptedFurnaceRegistry.registerCapabilities(event);
   }
 
   @SubscribeEvent

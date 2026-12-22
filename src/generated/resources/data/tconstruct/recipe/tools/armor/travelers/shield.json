@@ -1,6 +1,9 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "tconstruct:crafting_shaped_materials",
   "category": "equipment",
+  "extra_materials": [
+    "tconstruct:leather"
+  ],
   "key": {
     "c": {
       "type": "tconstruct:material_value",
@@ -14,6 +17,7 @@
       "tag": "c:leathers"
     }
   },
+  "parts": "c",
   "pattern": [
     "cl",
     "lc"

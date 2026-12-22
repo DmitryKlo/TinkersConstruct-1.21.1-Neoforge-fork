@@ -17,6 +17,7 @@ import slimeknights.mantle.recipe.helper.FluidOutput;
 import slimeknights.mantle.recipe.helper.ItemOutput;
 import slimeknights.mantle.recipe.helper.TagPreference;
 import slimeknights.mantle.util.PotionHelper;
+import slimeknights.mantle.util.StackDataHelper;
 
 /** Fluid transfer info that empties a fluid from a potion item, but empties water if its the water potion */
 public class EmptyPotionTransfer extends EmptyFluidContainerTransfer {
@@ -36,18 +37,24 @@ public class EmptyPotionTransfer extends EmptyFluidContainerTransfer {
   public boolean matches(ItemStack stack, FluidStack fluid) {
     // to match, must either have water in the stack, or a potion fluid
     return super.matches(stack, fluid)
-      && (TagPreference.getPreference(MantleTags.Fluids.POTION).isPresent() || PotionHelper.isPotion(stack, Potions.WATER));
+      && (TagPreference.getPreference(MantleTags.Fluids.POTION).isPresent() || isPlainWater(stack));
+  }
+
+  private static boolean isPlainWater(ItemStack stack) {
+    var contents = PotionHelper.getContents(stack);
+    return contents.is(Potions.WATER) && contents.customColor().isEmpty()
+      && contents.customEffects().isEmpty() && !StackDataHelper.hasTag(stack);
   }
 
   @Override
   protected FluidStack getFluid(ItemStack stack) {
     // water just returns water
-    if (PotionHelper.isPotion(stack, Potions.WATER)) {
+    if (isPlainWater(stack)) {
       return fluid.copy();
     }
     // if it's not water, we need a potion fluid to return anything
     return TagPreference.getPreference(MantleTags.Fluids.POTION)
-      .map(value -> new FluidStack(value, fluid.getAmount()))
+      .map(value -> PotionHelper.potionFluid(value, fluid.getAmount(), PotionHelper.getContainerTag(stack)))
       .orElse(FluidStack.EMPTY);
   }
 

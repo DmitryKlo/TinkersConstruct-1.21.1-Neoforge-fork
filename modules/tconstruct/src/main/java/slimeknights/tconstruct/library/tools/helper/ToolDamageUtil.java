@@ -30,7 +30,7 @@ public class ToolDamageUtil {
    * @param stack  Tool stack
    */
   public static void breakTool(ItemStack stack) {
-    StackDataHelper.getOrCreateTag(stack).putBoolean(ToolStack.TAG_BROKEN, true);
+    StackDataHelper.updateTag(stack, data -> data.putBoolean(ToolStack.TAG_BROKEN, true));
   }
 
   /**

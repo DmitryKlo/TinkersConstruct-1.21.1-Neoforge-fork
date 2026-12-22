@@ -53,7 +53,6 @@ public class MaterialFluidRecipe implements ICustomOutputRecipe<ICastingContaine
     this.temperature = temperature;
     this.input = inputId == null ? null : MaterialVariant.of(inputId);
     this.output = MaterialVariant.of(outputId);
-    MaterialCastingLookup.registerFluid(this);
   }
 
   /** Checks if this recipe is valid for the given fluid and material */

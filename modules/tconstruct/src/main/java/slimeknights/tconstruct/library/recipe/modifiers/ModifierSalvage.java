@@ -59,7 +59,6 @@ public class ModifierSalvage implements ICustomOutputRecipe<IRecipeContainer> {
     this.modifier = modifier;
     this.level = level;
     this.slots = slots;
-    ModifierRecipeLookup.addSalvage(this);
   }
 
   /**

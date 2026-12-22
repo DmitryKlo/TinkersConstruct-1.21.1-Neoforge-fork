@@ -155,6 +155,7 @@ public class ModifiableItem extends TieredItem implements IModifiableDisplay {
     CompoundTag tag = StackDataHelper.getTag(stack);
     if (tag != null) {
       ToolStack.verifyTag(this, tag, getToolDefinition());
+      StackDataHelper.setTag(stack, tag);
     }
   }
 

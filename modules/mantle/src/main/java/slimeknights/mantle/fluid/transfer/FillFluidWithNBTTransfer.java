@@ -10,6 +10,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.recipe.helper.ItemOutput;
 import slimeknights.mantle.recipe.ingredient.FluidIngredient;
+import slimeknights.mantle.util.PotionHelper;
 
 /** Fluid transfer info that fills a fluid into an item, copying its NBT */
 public class FillFluidWithNBTTransfer extends FillFluidContainerTransfer {
@@ -21,6 +22,7 @@ public class FillFluidWithNBTTransfer extends FillFluidContainerTransfer {
   @Override
   protected ItemStack getFilled(FluidStack drained) {
     ItemStack filled = super.getFilled(drained);
+    PotionHelper.setContainerTag(filled, PotionHelper.getTag(drained));
     return filled;
   }
 

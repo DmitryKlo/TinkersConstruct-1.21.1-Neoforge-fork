@@ -1,10 +1,9 @@
 package slimeknights.tconstruct.plugin.jade;
 
+import com.mojang.serialization.MapCodec;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -64,7 +63,7 @@ public class TConstructJadePlugin implements IWailaPlugin {
   private enum SmelteryInfoProvider implements IBlockComponentProvider, IServerDataProvider<BlockAccessor> {
     INSTANCE;
 
-    private static final String TAG_LINES = "tconstruct:jade_lines";
+    private static final MapCodec<List<Component>> LINES = ComponentSerialization.CODEC.listOf().fieldOf("tconstruct:jade_lines");
 
     @Override
     public ResourceLocation getUid() {
@@ -74,99 +73,94 @@ public class TConstructJadePlugin implements IWailaPlugin {
     @Override
     public void appendServerData(CompoundTag data, BlockAccessor accessor) {
       BlockEntity blockEntity = accessor.getBlockEntity();
-      List<String> lines = new ArrayList<>();
+      List<Component> lines = new ArrayList<>();
 
       if (blockEntity instanceof HeatingStructureBlockEntity structure) {
-        addSmelteryTank(lines, "Fluids", structure.getTank());
+        addSmelteryTank(lines, structure.getTank());
         addFuel(lines, structure.getFuelModule());
       } else if (blockEntity instanceof MelterBlockEntity melter) {
-        addTank(lines, "Fluid", melter.getTank());
+        addTank(lines, "fluid", melter.getTank());
         addFuel(lines, melter.getFuelModule());
       } else if (blockEntity instanceof AlloyerBlockEntity alloyer) {
-        addTank(lines, "Fluid", alloyer.getTank());
+        addTank(lines, "fluid", alloyer.getTank());
         addFuel(lines, alloyer.getFuelModule());
       } else if (blockEntity instanceof CastingBlockEntity casting) {
-        addTank(lines, "Casting fluid", casting.getTank());
-        addItem(lines, "Input", casting.getItem(CastingBlockEntity.INPUT));
-        addItem(lines, "Output", casting.getItem(CastingBlockEntity.OUTPUT));
+        addTank(lines, "casting_fluid", casting.getTank());
+        addItem(lines, "input", casting.getItem(CastingBlockEntity.INPUT));
+        addItem(lines, "output", casting.getItem(CastingBlockEntity.OUTPUT));
         if (casting.getCoolingTime() > 0) {
-          lines.add("Casting: " + casting.getTimer() + "/" + casting.getCoolingTime() + " ticks");
+          lines.add(Component.translatable("jade.tconstruct.casting", casting.getTimer(), casting.getCoolingTime()));
         }
       } else if (blockEntity instanceof CastingTankBlockEntity castingTank) {
-        addTank(lines, "Fluid", castingTank.getTank());
-        addItem(lines, "Input", castingTank.getItem(CastingTankBlockEntity.INPUT));
-        addItem(lines, "Output", castingTank.getItem(CastingTankBlockEntity.OUTPUT));
+        addTank(lines, "fluid", castingTank.getTank());
+        addItem(lines, "input", castingTank.getItem(CastingTankBlockEntity.INPUT));
+        addItem(lines, "output", castingTank.getItem(CastingTankBlockEntity.OUTPUT));
       } else if (blockEntity instanceof ITankBlockEntity tankBlockEntity) {
-        addTank(lines, "Fluid", tankBlockEntity.getTank());
+        addTank(lines, "fluid", tankBlockEntity.getTank());
       }
 
       if (!lines.isEmpty()) {
-        ListTag lineTags = new ListTag();
-        for (String line : lines) {
-          lineTags.add(StringTag.valueOf(line));
-        }
-        data.put(TAG_LINES, lineTags);
+        // Preserve translated fluid and item names until the tooltip reaches the player.
+        accessor.writeData(LINES, lines);
       }
     }
 
     @Override
     public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
-      if (!config.get(SMELTERY_INFO)) {
-        return;
-      }
-      ListTag lineTags = accessor.getServerData().getList(TAG_LINES, Tag.TAG_STRING);
-      for (int i = 0; i < lineTags.size(); i++) {
-        tooltip.add(Component.literal(lineTags.getString(i)));
+      if (config.get(SMELTERY_INFO)) {
+        accessor.readData(LINES).ifPresent(lines -> lines.forEach(tooltip::add));
       }
     }
 
-    private static void addSmelteryTank(List<String> lines, String label, SmelteryTank<?> tank) {
+    private static Component volume(long amount, int capacity) {
+      return Component.translatable("gui.tconstruct.fluid.millibucket", capacity > 0 ? amount + "/" + capacity : Long.toString(amount));
+    }
+
+    private static void addSmelteryTank(List<Component> lines, SmelteryTank<?> tank) {
       if (tank.getContained() <= 0) {
         return;
       }
-      lines.add(label + ": " + tank.getContained() + "/" + tank.getCapacity() + " mB");
+      lines.add(Component.translatable("jade.tconstruct.contents", volume(tank.getContained(), tank.getCapacity())));
       for (FluidStack fluid : tank.getFluids()) {
-        addFluid(lines, " -", fluid, fluid.getAmount());
+        lines.add(Component.literal(" - ").append(fluid.getHoverName()).append(": ").append(volume(fluid.getAmount(), 0)));
       }
     }
 
-    private static void addTank(List<String> lines, String label, IFluidHandler tank) {
+    private static void addTank(List<Component> lines, String label, IFluidHandler tank) {
       for (int i = 0; i < tank.getTanks(); i++) {
         FluidStack fluid = tank.getFluidInTank(i);
         if (!fluid.isEmpty()) {
-          addFluid(lines, label, fluid, tank.getTankCapacity(i));
+          lines.add(Component.translatable("jade.tconstruct." + label, fluid.getHoverName(), volume(fluid.getAmount(), tank.getTankCapacity(i))));
         }
       }
     }
 
-    private static void addFluid(List<String> lines, String label, FluidStack fluid, int capacity) {
-      String amount = fluid.getAmount() + (capacity > 0 ? "/" + capacity : "") + " mB";
-      lines.add(label + ": " + fluid.getHoverName().getString() + " " + amount);
-    }
-
-    private static void addFuel(List<String> lines, FuelModule fuelModule) {
+    private static void addFuel(List<Component> lines, FuelModule fuelModule) {
       if (fuelModule.hasFuel()) {
-        lines.add("Burn: " + fuelModule.getFuel() + " ticks, " + fuelModule.getTemperature() + " C");
+        lines.add(Component.translatable("jade.tconstruct.burn", fuelModule.getFuel(), fuelModule.getTemperature()));
       }
-      List<FuelInfo> fuelInfos = fuelModule.getFuelInfos();
-      if (!fuelInfos.isEmpty()) {
-        int totalFuel = 0;
-        int totalCapacity = 0;
-        for (FuelInfo fuelInfo : fuelInfos) {
-          totalFuel += fuelInfo.getTotalAmount();
-          totalCapacity = Math.max(totalCapacity, fuelInfo.getCapacity());
+      List<FuelInfo> fuels = fuelModule.getFuelInfos();
+      if (!fuels.isEmpty()) {
+        long amount = 0;
+        int capacity = 0;
+        for (FuelInfo fuel : fuels) {
+          amount += fuel.getTotalAmount();
+          // Each entry already carries the combined capacity, including empty tanks.
+          capacity = Math.max(capacity, fuel.getCapacity());
         }
-        lines.add("Fuel tanks: " + totalFuel + "/" + totalCapacity + " mB");
-        for (FuelInfo fuelInfo : fuelInfos) {
-          lines.add(" - " + fuelInfo.getFluid().getHoverName().getString() + " "
-            + fuelInfo.getTotalAmount() + " mB, " + fuelInfo.getTemperature() + " C");
+        lines.add(Component.translatable("jade.tconstruct.fuel_tanks", volume(amount, capacity)));
+        for (FuelInfo fuel : fuels) {
+          Component temperature = fuel.getTemperature() > 0 ? Component.literal(fuel.getTemperature() + "°C")
+            : Component.translatable("gui.tconstruct.melting.fuel.invalid");
+          lines.add(Component.literal(" - ").append(fuel.getFluid().getHoverName()).append(": ")
+            .append(volume(fuel.getTotalAmount(), 0)).append(", ").append(temperature));
         }
       }
     }
 
-    private static void addItem(List<String> lines, String label, ItemStack stack) {
+    private static void addItem(List<Component> lines, String label, ItemStack stack) {
       if (!stack.isEmpty()) {
-        lines.add(label + ": " + stack.getHoverName().getString() + " x" + stack.getCount());
+        lines.add(Component.translatable("jade.tconstruct." + label, stack.getHoverName(), stack.getCount()));
       }
     }
   }

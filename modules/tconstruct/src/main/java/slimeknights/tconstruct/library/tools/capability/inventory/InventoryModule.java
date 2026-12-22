@@ -20,6 +20,7 @@ import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.mantle.data.predicate.IJsonPredicate;
 import slimeknights.mantle.data.predicate.item.ItemPredicate;
+import slimeknights.mantle.util.RegistryHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.json.IntRange;
 import slimeknights.tconstruct.library.json.LevelingInt;
@@ -145,7 +146,7 @@ public class InventoryModule implements ModifierModule, InventoryModifierHook, V
   }
 
   private static ItemStack readStack(CompoundTag compound) {
-    return readStack(RegistryAccess.EMPTY, compound);
+    return readStack(RegistryHelper.activeRegistries(), compound);
   }
 
 
@@ -188,8 +189,12 @@ public class InventoryModule implements ModifierModule, InventoryModifierHook, V
             if (stack.isEmpty()) {
               list.remove(i);
             } else {
-              compound.getAllKeys().clear();
               writeStack(stack, slot, compound);
+            }
+            if (list.isEmpty()) {
+              modData.remove(key);
+            } else {
+              modData.put(key, list);
             }
             return;
           // try to keep the stacks in order by inserting after the last slot smaller than the target
@@ -202,7 +207,6 @@ public class InventoryModule implements ModifierModule, InventoryModifierHook, V
         return;
       } else {
         list = new ListTag();
-        modData.put(key, list);
       }
 
       // list did not contain the slot, so add it
@@ -214,6 +218,7 @@ public class InventoryModule implements ModifierModule, InventoryModifierHook, V
         } else {
           list.add(insertIndex, compound);
         }
+        modData.put(key, list);
       }
     }
   }
@@ -230,7 +235,8 @@ public class InventoryModule implements ModifierModule, InventoryModifierHook, V
       ResourceLocation key = getKey(modifier.getModifier());
       int maxSlots = getSlots(tool, modifier);
       if (persistentData.contains(key, Tag.TAG_LIST)) {
-        ListTag listNBT = persistentData.get(key, GET_COMPOUND_LIST);
+        ListTag listNBT = persistentData.get(key, GET_COMPOUND_LIST).copy();
+        boolean moved = false;
         if (!listNBT.isEmpty()) {
           boolean hasItems = false;
           // first, see whether we have any available slots
@@ -255,8 +261,12 @@ public class InventoryModule implements ModifierModule, InventoryModifierHook, V
               } else {
                 freeSlots.set(free, false);
                 compoundNBT.putInt(TAG_SLOT, free);
+                moved = true;
               }
             }
+          }
+          if (moved) {
+            tool.getPersistentData().put(key, listNBT);
           }
         }
       }
@@ -294,16 +304,15 @@ public class InventoryModule implements ModifierModule, InventoryModifierHook, V
    * @return Tag written to, same as {@code compound}.
    */
   public static CompoundTag writeStack(ItemStack stack, int slot, CompoundTag compound) {
+    return writeStack(RegistryHelper.activeRegistries(), stack, slot, compound);
+  }
+
+  public static CompoundTag writeStack(RegistryAccess registries, ItemStack stack, int slot, CompoundTag compound) {
+    CompoundTag saved = (CompoundTag)stack.save(registries);
     for (String key : List.copyOf(compound.getAllKeys())) {
       compound.remove(key);
     }
-    CompoundTag saved = (CompoundTag)stack.save(RegistryAccess.EMPTY, new CompoundTag());
-    for (String key : saved.getAllKeys()) {
-      Tag value = saved.get(key);
-      if (value != null) {
-        compound.put(key, value.copy());
-      }
-    }
+    compound.merge(saved);
     compound.putInt(TAG_SLOT, slot);
     return compound;
   }

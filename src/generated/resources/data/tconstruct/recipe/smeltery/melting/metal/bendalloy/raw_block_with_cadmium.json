@@ -3,6 +3,10 @@
     {
       "type": "mantle:tag_filled",
       "tag": "c:ingots/cadmium"
+    },
+    {
+      "type": "mantle:tag_filled",
+      "tag": "c:storage_blocks/raw_bendalloy"
     }
   ],
   "type": "tconstruct:ore_melting",

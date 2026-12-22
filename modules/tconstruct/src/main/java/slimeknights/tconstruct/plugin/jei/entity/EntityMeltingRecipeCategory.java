@@ -20,6 +20,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.fluids.FluidStack;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.mantle.fluid.tooltip.FluidTooltipHandler;
 import slimeknights.mantle.plugin.jei.MantleJEIConstants;
 import slimeknights.mantle.plugin.jei.entity.EntityIngredientRenderer;
@@ -109,7 +110,7 @@ public class EntityMeltingRecipeCategory implements IRecipeCategory<EntityMeltin
 
   @Override
   public ResourceLocation getRegistryName(EntityMeltingRecipe recipe) {
-    return recipe.getId();
+    return RecipeHelper.getRecipeId(recipe, recipe.getId());
   }
 
   /** Tooltip for relevant damage on the fluid */

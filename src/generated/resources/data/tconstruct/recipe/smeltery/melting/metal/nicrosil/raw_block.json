@@ -1,6 +1,13 @@
 {
   "neoforge:conditions": [
     {
+      "type": "neoforge:not",
+      "value": {
+        "type": "mantle:tag_filled",
+        "tag": "c:ingots/chromium"
+      }
+    },
+    {
       "type": "mantle:tag_filled",
       "tag": "c:storage_blocks/raw_nicrosil"
     }

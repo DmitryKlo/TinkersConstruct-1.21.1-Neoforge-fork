@@ -22,6 +22,7 @@ import java.util.List;
 public class TagIntersectionPresentCondition<T> implements ICondition {
   private static final ResourceLocation NAME = TConstruct.getResource("tag_intersection_present");
   public static final Serializer SERIALIZER = new Serializer();
+  public static final MapCodec<TagIntersectionPresentCondition<?>> CODEC = SERIALIZER.asCodec();
 
   private final List<TagKey<T>> names;
 
@@ -49,7 +50,7 @@ public class TagIntersectionPresentCondition<T> implements ICondition {
 
   @Override
   public MapCodec<? extends ICondition> codec() {
-    return MapCodec.unit(this);
+    return CODEC;
   }
 
   @Override

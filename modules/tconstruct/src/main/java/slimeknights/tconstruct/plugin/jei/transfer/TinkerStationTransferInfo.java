@@ -14,13 +14,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ArmorItem;
 import org.jetbrains.annotations.ApiStatus.Internal;
 import org.jetbrains.annotations.Nullable;
 import slimeknights.tconstruct.tables.TinkerTables;
 import slimeknights.tconstruct.tables.menu.TinkerStationContainerMenu;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -83,15 +81,7 @@ public class TinkerStationTransferInfo<T> implements IRecipeTransferInfo<TinkerS
 
   @Override
   public List<Slot> getInventorySlots(TinkerStationContainerMenu container, T recipe) {
-    List<Slot> slots = new ArrayList<>();
-    // skip over inputs, output slot, tool slot, armor, and offhand
-    int start = container.getInputSlots().size() + 3 + ArmorItem.Type.values().length;
-    for(int i = start; i < start + 36; i++) {
-      Slot slot = container.getSlot(i);
-      slots.add(slot);
-    }
-
-    return slots;
+    return container.getPlayerInventorySlots();
   }
 
   /** Ensures the recipe fits in the slot view */

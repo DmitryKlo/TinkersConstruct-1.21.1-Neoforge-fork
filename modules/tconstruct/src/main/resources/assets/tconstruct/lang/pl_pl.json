@@ -1718,7 +1718,7 @@
 
     "tooltip.tconstruct.part.added_by": "Materiał dodany przez %s",
     "tooltip.tconstruct.part.missing_material": "Brakujący materiał: %s",
-    "tooltip.tconstruct.part.missing_stats": "Materiałowi brakuje statystyk: {0}",
+    "tooltip.tconstruct.part.missing_stats": "Materiał nie obsługuje %s",
     "tooltip.tconstruct.part.missing_info": "Część nie ma żadnych danych",
 
     "_comment": "GUIs",

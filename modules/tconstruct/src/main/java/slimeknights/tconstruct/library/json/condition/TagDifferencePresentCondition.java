@@ -22,6 +22,7 @@ import java.util.List;
 public class TagDifferencePresentCondition<T> implements ICondition {
   private static final ResourceLocation NAME = TConstruct.getResource("tag_difference_present");
   public static final Serializer SERIALIZER = new Serializer();
+  public static final MapCodec<TagDifferencePresentCondition<?>> CODEC = SERIALIZER.asCodec();
 
   private final TagKey<T> base;
   private final List<TagKey<T>> subtracted;
@@ -52,7 +53,7 @@ public class TagDifferencePresentCondition<T> implements ICondition {
 
   @Override
   public MapCodec<? extends ICondition> codec() {
-    return MapCodec.unit(this);
+    return CODEC;
   }
 
   @Override

@@ -1,7 +1,6 @@
 package slimeknights.tconstruct.smeltery.item;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -31,6 +30,7 @@ import slimeknights.mantle.fluid.transfer.IFluidContainerTransfer.TransferDirect
 import slimeknights.mantle.fluid.transfer.IFluidContainerTransfer.TransferResult;
 import slimeknights.mantle.item.BlockTooltipItem;
 import slimeknights.mantle.registration.object.EnumObject;
+import slimeknights.mantle.util.RegistryHelper;
 import slimeknights.mantle.util.StackDataHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.common.TinkerTags;
@@ -219,9 +219,7 @@ public class TankItem extends BlockTooltipItem {
     CompoundTag nbt = StackDataHelper.getTag(stack);
     if (nbt != null) {
       nbt.remove(NBTTags.TANK);
-      if (nbt.isEmpty()) {
-        StackDataHelper.setTag(stack, null);
-      }
+      StackDataHelper.setTag(stack, nbt);
     }
   }
 
@@ -236,7 +234,7 @@ public class TankItem extends BlockTooltipItem {
       removeTank(stack);
     } else {
       CompoundTag nbt = StackDataHelper.getOrCreateTag(stack);
-      nbt.put(NBTTags.TANK, tank.writeToNBT(RegistryAccess.EMPTY, new CompoundTag()));
+      nbt.put(NBTTags.TANK, tank.writeToNBT(RegistryHelper.activeRegistries(), new CompoundTag()));
       StackDataHelper.setTag(stack, nbt);
     }
     return stack;
@@ -290,7 +288,7 @@ public class TankItem extends BlockTooltipItem {
     FluidTank tank = ScaledFluidTank.create(TankBlockEntity.getCapacity(stack.getItem()), scale);
     CompoundTag nbt = StackDataHelper.getTag(stack);
     if (nbt != null) {
-      tank.readFromNBT(RegistryAccess.EMPTY, nbt.getCompound(NBTTags.TANK));
+      tank.readFromNBT(RegistryHelper.activeRegistries(), nbt.getCompound(NBTTags.TANK));
     }
     return tank;
   }

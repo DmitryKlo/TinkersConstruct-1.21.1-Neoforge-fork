@@ -16,6 +16,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import slimeknights.mantle.recipe.helper.RecipeHelper;
 import slimeknights.tconstruct.TConstruct;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.recipe.worktable.IModifierWorktableRecipe;
@@ -97,6 +98,6 @@ public class ModifierWorktableCategory implements IRecipeCategory<IModifierWorkt
 
   @Override
   public ResourceLocation getRegistryName(IModifierWorktableRecipe recipe) {
-    return ResourceLocation.fromNamespaceAndPath("tconstruct", "jei/modifier_worktable/" + Integer.toHexString(System.identityHashCode(recipe)));
+    return RecipeHelper.getRecipeId(recipe, null);
   }
 }

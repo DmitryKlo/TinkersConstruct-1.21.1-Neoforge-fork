@@ -73,6 +73,11 @@ public class ProxyItemTank<T extends MantleBlockEntity & IFluidTankUpdater> exte
     setStack(newStack, false);
   }
 
+  @Override
+  protected void onStackLoaded() {
+    itemTank = null;
+  }
+
   /** Gets the fluid handler for the item */
   private IFluidHandlerItem getItemTank() {
     if (itemTank == null) {
