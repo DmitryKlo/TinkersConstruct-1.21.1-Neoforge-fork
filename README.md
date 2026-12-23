@@ -54,10 +54,10 @@ are preserved in the inventory's `unresolved` tag, not displayed in normal slots
 Check the logs and contents before continuing. The update cannot recreate items
 or enchantments already lost in a previous save. Do not downgrade a migrated world.
 
-The bundled `port.1` beta was compiled offline from source with JDK 21, using
-local annotation expansion in place of the Lombok processor. It was tested on
-NeoForge 21.1.218 with GameTestServer and an integrated client. It is not a
-Gradle release build. The checksums refer to these exact binaries.
+The `port.1` jars were built together with the Gradle wrapper and JDK 21.
+The development and packaged GameTest runs each passed 135 required tests on
+NeoForge 21.1.218. The release assets and this revision's `dist/mods` directory
+contain the same two jars.
 
 [Just Enough Items](https://modrinth.com/mod/jei) and [Jade](https://modrinth.com/mod/jade)
 are optional integrations. Download them from their official project pages; their binaries are not
