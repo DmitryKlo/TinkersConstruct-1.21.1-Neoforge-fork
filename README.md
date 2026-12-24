@@ -66,91 +66,57 @@ redistributed by this repository.
 KubeJS integration
 ------------------
 
-[KubeJS](https://modrinth.com/mod/kubejs) `2101.7.2` or newer and Rhino are optional. When both are
-installed, TConstrict loads a KubeJS plugin with custom block builders for complete heating
-multiblocks and their components. Install both dependencies on the server and on each client.
+**[Руководство по KubeJS на русском](docs/kubejs.rst)** · [Working furnace example](examples/kubejs) · [Optional recipe changes](examples/optional/metal_recipes.js)
 
-Create the blocks in `kubejs/startup_scripts`. The controller front must face away from the hollow
-interior:
+Starting with `port.1`, TConstruct includes an optional plugin for [KubeJS](https://modrinth.com/mod/kubejs)
+`2101.7.2` or later and [Rhino](https://modrinth.com/mod/rhino). No separate connector is needed.
+Install compatible versions on the server and each client. Keep block definitions identical and
+restart both sides after changing them.
+
+The plugin registers three block builders:
+
+- `tconstruct:furnace_component`: a structural block, or a real tank with `.tankCapacity(mB)`.
+- `tconstruct:furnace_controller`: a heating multiblock with configurable geometry, role counts,
+  fuel, capacity, speed and alloying. The role constants are named `TConstrictFurnaceRoles`.
+- `tconstruct:process_controller`: a non-heating controller that requires a Java addon's registered
+  process provider. The port does not include a provider.
+
+For example, this `kubejs/startup_scripts` script adds a controller that uses the default foundry
+block tags and disables alloying. The controller faces away from the hollow interior.
 
 ```javascript
 StartupEvents.registry('block', event => {
-  event.create('kubejs:bronze_casing', 'tconstrict:furnace_component')
-    .displayName('Bronze Furnace Casing')
-    .texture('minecraft:block/copper_block')
-
-  event.create('kubejs:bronze_fuel_tank', 'tconstrict:furnace_component')
-    .displayName('Bronze Fuel Tank')
-    .texture('minecraft:block/cut_copper')
-    .tankCapacity(8000)
-
-  event.create('kubejs:bronze_burner', 'tconstrict:furnace_component')
-    .displayName('Bronze Burner')
-    .texture('minecraft:block/magma')
-
-  event.create('kubejs:bronze_injector', 'tconstrict:furnace_component')
-    .displayName('Bronze Injector')
-    .texture('minecraft:block/iron_block')
-
-  event.create('kubejs:bronze_controller', 'tconstrict:furnace_controller')
-    .displayName('Bronze Furnace')
-    .texture('minecraft:block/blast_furnace_front')
-    .mode('smeltery')
-    .geometry(true, false, false)
-    .floor('kubejs:bronze_casing')
-    .wall([
-      'kubejs:bronze_casing',
-      'kubejs:bronze_fuel_tank',
-      'kubejs:bronze_burner',
-      'kubejs:bronze_injector',
-      'tconstruct:seared_drain',
-      'tconstruct:seared_chute'
-    ])
-    .fuelTank(1, 4, 'kubejs:bronze_fuel_tank')
-    .burner(1, 4, 'kubejs:bronze_burner')
-    .injector(1, 4, 'kubejs:bronze_injector')
-    .drain(1, 8, 'tconstruct:seared_drain')
-    .itemInput(0, 8, 'tconstruct:seared_chute')
-    .burnerEfficiency(0.25)
-    .injectorSpeed(0.20)
+  event.create('kubejs:foundry', 'tconstruct:furnace_controller')
+    .texture('minecraft:block/furnace_front')
+    .mode('foundry')
+    .alloying(false)
 })
 ```
 
-Selectors accept block IDs, arrays of IDs, and block tags such as `#tconstruct:smeltery/wall`.
-Every role has a minimum and maximum count; use `-1` for no maximum. The generic
-`.role('namespace:name', 'wall', minimum, maximum, blocks)` method supports pack-specific roles.
-Valid positions are `any`, `floor`, `wall`, `frame`, and `ceiling`.
+For a playable example, merge [examples/kubejs](examples/kubejs) into your instance's `kubejs`
+directory. It adds [six blocks](examples/kubejs/startup_scripts/bronze_furnace.js) and
+[their crafting recipes](examples/kubejs/server_scripts/bronze_crafting.js). The
+[separate recipe example](examples/optional/metal_recipes.js) replaces five recipes **globally**
+using `ServerEvents.recipes`, `event.remove` and `event.custom`. It is not required for the furnace.
+Use `/reload` for recipe changes.
 
-Built-in structural roles are `casing`, `floor`, `wall`, `frame`, and `ceiling`. Functional roles are:
+**Furnace roles.** Define roles on the controller, not the component. Use block IDs, block tags
+such as `#tconstruct:smeltery/wall`, or arrays of either. A call to
+`.role('mypack:vent', 'wall', 1, 2, 'minecraft:iron_bars')` requires one or two walls made
+of iron bars. Positions are `any`, `floor`, `wall`, `frame` and `ceiling`. Use `-1` for no maximum.
+Repeating a role ID replaces its rule. A block counts toward every matching rule.
 
-- `fuelTank`: provides fuel to the controller; a scripted tank needs `.tankCapacity(amount)`
-- `fluidTank`: adds `.capacityPerFluidTank(amount)` to molten-fluid capacity per matched block
-- `burner`: reduces fuel consumption according to `.burnerEfficiency(value)` per block
-- `injector` and `nozzle`: increase melting speed according to `.injectorSpeed(value)` per block
-- `drain`, `duct`, `faucet`, `itemInput`, `itemOutput`, `fluidInput`, `fluidOutput`, and `observer`:
-  validate placement/counts and preserve the selected block's native behavior
+| Controller methods | Effect |
+| --- | --- |
+| `casing`, `floor`, `wall`, `frame`, `ceiling` | Allow blocks in the shell. Use `geometry` to require the floor, frame or ceiling. |
+| `fuelTank` | Supplies fuel from a real fluid handler. |
+| `fluidTank` | Increases the controller's molten capacity by `capacityPerFluidTank` per match. |
+| `burner` | Reduces fuel use with `burnerEfficiency`. |
+| `injector`, `nozzle` | Increase heating speed with `injectorSpeed`. |
+| `drain`, `duct`, `faucet`, `itemInput`, `itemOutput`, `fluidInput`, `fluidOutput`, `observer` | Check placement and counts only. Use native parts for actual transfer or sensing. |
 
-Use native TConstruct drains, ducts, chutes, and faucets when their capabilities are required. A
-scripted controller exposes its melting inventory to native chutes and normal NeoForge automation.
-All matched role blocks are counted only when they are part of the detected cuboid.
-
-Controller behavior can also be configured with `mode('smeltery'|'foundry')`,
-`geometry(hasFloor, hasFrame, hasCeiling)`, `maxHeight`, `innerLimit`, `capacityPerBlock`,
-`capacityPerFluidTank`, `slotsPerBlock`, `blocksPerFuel`, and `alloying`.
-
-Ordinary KubeJS recipe events remain available. TConstruct recipe JSON can be supplied directly:
-
-```javascript
-ServerEvents.recipes(event => {
-  event.custom({
-    type: 'tconstruct:melting',
-    ingredient: { item: 'minecraft:iron_ingot' },
-    result: { amount: 90, fluid: 'tconstruct:molten_iron' },
-    temperature: 800,
-    time: 57
-  }).id('kubejs:melting/iron_ingot')
-})
-```
+Building the mods
+-----------------
 
 To build the installable TConstruct and Mantle port jars:
 
